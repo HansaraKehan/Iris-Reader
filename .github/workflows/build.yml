@@ -1,0 +1,189 @@
+name: Build APK
+
+# HOW TO USE
+#   1. Upload a project zip to the repo (any name: Iris-Reader.zip, Iris-Reader-1.2.0.zip, "Iris Reader (2).zip" ...).
+#   2. This workflow unpacks it, replaces the old project files with the new ones, deletes the zip,
+#      commits that, and builds the APK. Download it from the run's "Artifacts".
+# Notes
+#   - Zip name does not matter. If it contains a version like 1.2.0 it becomes the app's versionName,
+#     otherwise version.properties inside the zip is used.
+#   - If several zips are uploaded at once, the most recently added one wins; all zips are deleted.
+#   - This file (.github/) is never replaced by a zip. Edit it here if you want to change it.
+#   - Run manually from the Actions tab to rebuild what is already in the repo.
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["*.zip", "**/*.zip", "*.ZIP", "**/*.ZIP"]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Override versionName (leave empty to use zip name / version.properties)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Unpack newest zip, replace old files, delete zip
+        id: zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD=false
+          ZIPVER=""
+
+          mapfile -d '' ZIPS < <(find . -type f -iname '*.zip' -not -path './.git/*' -not -path './.github/*' -print0)
+
+          if [ ${#ZIPS[@]} -eq 0 ]; then
+            echo "No zip in the repo."
+            if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF_TYPE" = "tag" ]; then BUILD=true; fi
+            echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # newest zip = latest commit touching it; ties broken by version-sorted name
+          BEST=$(for z in "${ZIPS[@]}"; do
+                   printf '%s\t%s\n' "$(git log -1 --format=%ct -- "$z" 2>/dev/null || true)" "$z"
+                 done | sed 's/^\t/0\t/' | sort -t$'\t' -k1,1nr -k2,2Vr | head -1 | cut -f2-)
+          echo "Using zip: $BEST   (found ${#ZIPS[@]})"
+
+          NAME=$(basename "$BEST")
+          STEM="${NAME%.*}"
+          ZIPVER=$(printf '%s' "$STEM" | grep -oE '[0-9]+(\.[0-9]+){1,3}' | head -1 || true)
+
+          TMP=$(mktemp -d)
+          unzip -q -o "$BEST" -d "$TMP"
+
+          # The project may sit at the zip's top level or inside any folder, whatever it is called.
+          ROOT=$(find "$TMP" \( -name settings.gradle.kts -o -name settings.gradle \) -not -path '*/__MACOSX/*' -printf '%d %h\n' | sort -n | head -1 | cut -d' ' -f2-)
+          if [ -z "$ROOT" ]; then
+            echo "::error::No settings.gradle(.kts) found inside $NAME. Nothing was changed and the zip was kept."
+            exit 1
+          fi
+          echo "Project root inside zip: ${ROOT#$TMP}"
+
+          # Replace everything except git data and this workflow.
+          rsync -a --delete --exclude='.git/' --exclude='.github/' --exclude='__MACOSX/' --exclude='.DS_Store' "$ROOT"/ ./
+          for z in "${ZIPS[@]}"; do rm -f -- "$z"; done
+
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -q -m "Import $NAME and remove the zip"
+            git push origin "HEAD:${GITHUB_REF_NAME}" || echo "::warning::Could not push the cleanup commit (protected branch?). The build still continues; delete the zip by hand."
+          fi
+
+          echo "build=true"        >> "$GITHUB_OUTPUT"
+          echo "zipver=$ZIPVER"    >> "$GITHUB_OUTPUT"
+
+      - name: Locate project root
+        if: steps.zip.outputs.build == 'true'
+        id: root
+        run: |
+          ROOT=$(find . -name settings.gradle.kts -not -path "*/.git/*" -not -path "*/build/*" -printf '%d %h\n' | sort -n | head -1 | cut -d' ' -f2-)
+          if [ -z "$ROOT" ]; then echo "::error::No settings.gradle.kts in the repo. Upload a project zip."; exit 1; fi
+          echo "Project root: $ROOT"
+          echo "dir=$ROOT" >> "$GITHUB_OUTPUT"
+
+      # versionName: manual input > zip name > git tag > version.properties. versionCode: run number + 100,
+      # so every build installs over the previous one.
+      - name: Work out version
+        if: steps.zip.outputs.build == 'true'
+        id: ver
+        working-directory: ${{ steps.root.outputs.dir }}
+        env:
+          INPUT_NAME: ${{ github.event.inputs.version_name }}
+          ZIP_VER: ${{ steps.zip.outputs.zipver }}
+        run: |
+          NAME="$INPUT_NAME"
+          if [ -z "$NAME" ]; then NAME="$ZIP_VER"; fi
+          if [ -z "$NAME" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then NAME="${GITHUB_REF_NAME#v}"; fi
+          if [ -z "$NAME" ] && [ -f version.properties ]; then NAME=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '\r '); fi
+          if [ -z "$NAME" ]; then NAME="1.0.0"; fi
+          CODE=$(( ${{ github.run_number }} + 100 ))
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Version $NAME ($CODE)"
+
+      # Optional: your own signing key. Without secrets, the key bundled in ci/ is used
+      # (same key every build, so updates install over old versions).
+      - name: Use custom keystore if provided
+        if: steps.zip.outputs.build == 'true'
+        working-directory: ${{ steps.root.outputs.dir }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p ci && echo "$KEYSTORE_BASE64" | base64 -d > ci/pagewise-ci.jks
+            echo "Using keystore from secrets"
+          fi
+
+      # Best effort: pull page textures from the Librera repo (GPL-3.0) into assets. Never fails the build.
+      - name: Fetch Librera textures
+        if: steps.zip.outputs.build == 'true'
+        working-directory: ${{ steps.root.outputs.dir }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/fetch_librera_textures.sh
+
+      - uses: actions/setup-java@v4
+        if: steps.zip.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.zip.outputs.build == 'true'
+        with:
+          gradle-version: "8.9"
+
+      - name: Build release APK
+        if: steps.zip.outputs.build == 'true'
+        working-directory: ${{ steps.root.outputs.dir }}
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle --no-daemon assembleRelease \
+            -PappVersionName="${{ steps.ver.outputs.name }}" \
+            -PappVersionCode="${{ steps.ver.outputs.code }}"
+
+      - name: Name the APK
+        if: steps.zip.outputs.build == 'true'
+        id: apk
+        working-directory: ${{ steps.root.outputs.dir }}
+        run: |
+          OUT="Iris-Reader-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$OUT"
+          echo "path=${{ steps.root.outputs.dir }}/$OUT" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.zip.outputs.build == 'true'
+        with:
+          name: Iris-Reader-apk
+          path: ${{ steps.apk.outputs.path }}
+
+      - name: Publish release on tag
+        if: steps.zip.outputs.build == 'true' && github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.apk.outputs.path }}
