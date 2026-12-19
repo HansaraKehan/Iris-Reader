@@ -1,34 +1,66 @@
 package com.pagewise.reader.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.LibraryBooks
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.TrendingDown
+import androidx.compose.material.icons.outlined.TrendingFlat
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -36,280 +68,468 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pagewise.reader.Graph
 import com.pagewise.reader.data.Book
+import com.pagewise.reader.data.MIN_DAY_SEC
 import com.pagewise.reader.data.Mood
 import com.pagewise.reader.data.Stats
 import com.pagewise.reader.data.Status
+import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.format.TextStyle
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import kotlin.math.max
+import java.time.format.TextStyle as DTStyle
 
 @Composable
 fun HomeScreen(st: AppState, onOpen: (Book) -> Unit, onFilter: (Status?) -> Unit, onAdd: () -> Unit) {
-    val stats = st.stats
+    val books = st.books
+    val s = st.stats
+    val last = books.firstOrNull { it.lastRead > 0 && !it.finished } ?: books.firstOrNull { it.lastRead > 0 }
     LazyColumn(
-        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
-            Text("Iris Reader", fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 18.dp))
-        }
-        item { Bookshelf(st.books, onOpen, onAdd) }
-        item { CountChips(st.books, onFilter) }
-        if (stats != null) {
-            item { MotivationCard(stats) }
-            item { BadgesSection(stats) }
-            item { GeneralStats(stats) }
-        }
-    }
-}
-
-@Composable
-private fun Bookshelf(books: List<Book>, onOpen: (Book) -> Unit, onAdd: () -> Unit) {
-    val shelfBg = Brush.verticalGradient(listOf(Color(0xFF4A3324), Color(0xFF2A1C13)))
-    val plank = Brush.verticalGradient(listOf(Color(0xFF8A5E3C), Color(0xFF5E3F27), Color(0xFF3B281C)))
-    Column(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth()
-            .shadow(8.dp, RoundedCornerShape(24.dp))
-            .background(shelfBg, RoundedCornerShape(24.dp)),
-    ) {
-        if (books.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("📚", fontSize = 44.sp)
-                Text("Your shelf is empty", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 6.dp))
-                Text("Add EPUB or PDF books to begin.", color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 12.dp))
-                Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF3B2A00))) { Text("Add books") }
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(greeting(), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Iris Reader", fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
+                }
+                IconButton(onClick = onAdd) { Icon(Icons.Outlined.Add, "Add books") }
             }
-        } else {
-            // newest-read first; the first one is the big highlighted "continue" book
-            LazyRow(
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                itemsIndexed(books, key = { _, b -> b.id }) { i, b ->
-                    if (i == 0) Featured(b, onOpen) else Column(Modifier.clickable { onOpen(b) }) {
-                        Cover(b, Modifier.width(100.dp).aspectRatio(2f / 3f).shadow(6.dp, RoundedCornerShape(8.dp)))
+        }
+        item { if (last != null) ContinueCard(last, onOpen) else EmptyHero(onAdd) }
+        if (books.size > 1 || (books.size == 1 && last == null)) item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("Your books")
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(books.take(14), key = { it.id }) { b ->
+                        Column(Modifier.width(104.dp).clickable { onOpen(b) }) {
+                            Cover(b, Modifier.size(104.dp, 156.dp).shadow(6.dp, RoundedCornerShape(8.dp)))
+                            Text(b.title, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        }
                     }
                 }
-                item { Box(Modifier.width(80.dp).height(150.dp).clickable { onAdd() }, contentAlignment = Alignment.Center) { Text("＋", color = Gold, fontSize = 34.sp) } }
             }
         }
-        Box(Modifier.fillMaxWidth().height(16.dp).background(plank, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)))
+        item { CountChips(books, onFilter) }
+        if (s != null) {
+            item { MotivationCard(s) }
+            item { ActivityPager(s) }
+            item { BadgesSection(s) }
+            item { MoreStats(s, books) }
+            item { TimeByBook(books) }
+        }
+    }
+}
+
+private fun greeting(): String {
+    val h = java.time.LocalTime.now().hour
+    return when { h < 5 -> "Late night reading"; h < 12 -> "Good morning"; h < 18 -> "Good afternoon"; else -> "Good evening" }
+}
+
+@Composable
+private fun ContinueCard(b: Book, onOpen: (Book) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clickable { onOpen(b) },
+        shape = RoundedCornerShape(28.dp), color = Color.Transparent,
+    ) {
+        Row(
+            Modifier.background(Brush.linearGradient(listOf(cs.primaryContainer, lerp(cs.primaryContainer, cs.surfaceContainerHigh, 0.7f)))).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Cover(b, Modifier.size(118.dp, 177.dp).shadow(14.dp, RoundedCornerShape(10.dp)), showProgress = false)
+            Column(Modifier.weight(1f).height(177.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("CONTINUE READING", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.primary, letterSpacing = 1.sp)
+                    Text(b.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis, color = cs.onPrimaryContainer, modifier = Modifier.padding(top = 4.dp))
+                    if (b.author.isNotBlank()) Text(b.author, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = cs.onPrimaryContainer.copy(alpha = 0.75f))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LinearProgressIndicator(progress = { b.progress.coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = cs.primary, trackColor = cs.onPrimaryContainer.copy(alpha = 0.15f))
+                    Text("${(b.progress * 100).toInt()}%  ·  ${fmtDur(b.seconds)} read  ·  ${ago(b.lastRead)}", fontSize = 12.sp, color = cs.onPrimaryContainer.copy(alpha = 0.8f))
+                    Button(onClick = { onOpen(b) }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Continue")
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun Featured(b: Book, onOpen: (Book) -> Unit) {
-    Row(Modifier.clickable { onOpen(b) }, verticalAlignment = Alignment.Bottom) {
-        Cover(
-            b,
-            Modifier.width(150.dp).aspectRatio(2f / 3f)
-                .shadow(18.dp, RoundedCornerShape(8.dp), ambientColor = Gold, spotColor = Gold)
-                .border(2.dp, Gold, RoundedCornerShape(8.dp)),
-        )
-        Column(Modifier.width(150.dp).padding(start = 14.dp, bottom = 10.dp)) {
-            Text(
-                if (b.lastRead > 0) "CONTINUE" else "START", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp,
-                modifier = Modifier.background(Gold.copy(alpha = 0.18f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
-            )
-            Text(b.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-            if (b.author.isNotBlank()) Text(b.author, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${(b.progress * 100).toInt()}% · ${fmtDur(b.seconds)}", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-            Button(
-                onClick = { onOpen(b) }, modifier = Modifier.padding(top = 10.dp),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF3B2A00)),
-            ) { Text("Read", fontWeight = FontWeight.Bold) }
+private fun EmptyHero(onAdd: () -> Unit) {
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconBubble(Icons.Outlined.AutoStories, 56.dp)
+            Text("Add your first book", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("EPUB and PDF files work. Your reading, streak and words will show up here.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+            Button(onClick = onAdd) { Text("Add books") }
         }
     }
 }
 
 @Composable
 private fun CountChips(books: List<Book>, onFilter: (Status?) -> Unit) {
+    data class C(val icon: ImageVector, val label: String, val n: Int, val s: Status?)
     val items = listOf(
-        Triple("Reading", books.count { it.status == Status.READING }, Status.READING),
-        Triple("To read", books.count { it.status == Status.TO_READ }, Status.TO_READ),
-        Triple("Finished", books.count { it.status == Status.FINISHED }, Status.FINISHED),
-        Triple("All", books.size, null),
+        C(Icons.Outlined.AutoStories, "Reading", books.count { it.status == Status.READING }, Status.READING),
+        C(Icons.Outlined.Bookmark, "To read", books.count { it.status == Status.TO_READ }, Status.TO_READ),
+        C(Icons.Outlined.DoneAll, "Finished", books.count { it.status == Status.FINISHED }, Status.FINISHED),
+        C(Icons.Outlined.LibraryBooks, "All", books.size, null),
     )
-    Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { (label, n, status) ->
-            Surface(
-                Modifier.weight(1f).clickable { onFilter(status) },
-                shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-            ) {
-                Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$n", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                    Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEach { c ->
+            Surface(Modifier.weight(1f).clickable { onFilter(c.s) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(c.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Text("${c.n}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(c.label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
 }
 
-private fun petMessage(pet: String, s: Stats): String {
-    val name = pet.replaceFirstChar { it.uppercase() }
-    return when (s.mood) {
-        Mood.ECSTATIC -> "$name is over the moon! You're reading more and showing up almost every day."
-        Mood.HAPPY -> "$name is happy. Nice rhythm — keep it going."
-        Mood.NEUTRAL -> "$name is waiting. A little more reading each day keeps $name cheerful."
-        Mood.SAD -> if (s.streak == 0) "$name misses you. Read for just a minute today to start a streak." else "$name is a bit sad. A longer session will cheer $name up."
-    }
-}
+// ---------------------------------------------------------------------------------------------
+// Motivation card
+// ---------------------------------------------------------------------------------------------
 
 @Composable
 private fun MotivationCard(s: Stats) {
-    val prefs = Graph.prefs
-    val goal = prefs.dailyGoalMin.coerceAtLeast(1) * 60
-    Column(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(Forest, ForestDark)), RoundedCornerShape(28.dp))
-            .padding(18.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Pet(prefs.pet, s.mood, 104.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                if (s.streak > 0) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("🔥", fontSize = 30.sp)
-                        Text("${s.streak}", color = Gold, fontWeight = FontWeight.Black, fontSize = 56.sp, lineHeight = 56.sp, modifier = Modifier.padding(start = 4.dp))
-                    }
-                    Text(if (s.streak == 1) "day streak" else "day streak", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                } else {
-                    Text("Start a streak today", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 28.sp)
+    val cs = MaterialTheme.colorScheme
+    val goal = Graph.prefs.dailyGoalMin * 60
+    val (title, sub) = when (s.mood) {
+        Mood.ECSTATIC -> "You are on fire" to "Reading time is up${s.growthPct?.let { " $it%" } ?: ""} on last week and you read on ${s.daysRead7} of the last 7 days."
+        Mood.HAPPY -> "Lovely rhythm" to "You read on ${s.daysRead7} of the last 7 days. Keep the streak alive."
+        Mood.NEUTRAL -> "Keep it going" to "A few minutes today gets your pet smiling again."
+        Mood.SAD -> "Your pet misses you" to "Read for a few minutes today to cheer it up and start a new streak."
+    }
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(28.dp), color = Color.Transparent) {
+        Column(
+            Modifier.background(Brush.verticalGradient(listOf(cs.primaryContainer, cs.surfaceContainerHigh))).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pet(Graph.prefs.pet, s.mood, 112.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = cs.onPrimaryContainer)
+                    Text(sub, fontSize = 13.sp, color = cs.onPrimaryContainer.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp))
                 }
-                Text("Best: ${s.bestStreak} days", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
             }
-        }
-        Text(petMessage(prefs.pet, s), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
-
-        val growth = s.growthPct
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val up = (growth ?: 0) >= 0
-            Pill(
-                when {
-                    growth == null && s.weekSec > 0 -> "▲ New this week"
-                    growth == null -> "No reading yet"
-                    up -> "▲ ${growth}% vs last week"
-                    else -> "▼ ${-growth}% vs last week"
-                },
-                if (up) Color(0xFF6FD08C) else Color(0xFFFF9B8A),
-            )
-            Pill("${s.daysRead7}/7 days", Gold)
-            Pill(fmtDur(s.weekSec) + " this week", Color.White)
-        }
-
-        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Today ${fmtDur(s.todaySec)} / ${prefs.dailyGoalMin}m", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            if (s.todaySec >= goal) Text("Goal reached ✓", color = Color(0xFF6FD08C), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-        LinearProgressIndicator(
-            progress = { (s.todaySec.toFloat() / goal).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp),
-            color = Gold, trackColor = Color.White.copy(alpha = 0.18f), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
-        )
-
-        Text("Last 13 weeks", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
-        StreakGrid(s, goal)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Text("Less ", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
-            listOf(0.12f, 0.35f, 0.65f, 1f).forEach { a ->
-                Box(Modifier.padding(horizontal = 1.5.dp).size(10.dp).background(if (a == 0.12f) Color.White.copy(alpha = a) else Gold.copy(alpha = a), RoundedCornerShape(2.dp)))
-            }
-            Text(" More", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
-        }
-    }
-}
-
-@Composable
-private fun Pill(text: String, color: Color) {
-    Text(
-        text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = Modifier.background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 4.dp),
-    )
-}
-
-@Composable
-private fun StreakGrid(s: Stats, goalSec: Int) {
-    val weeks = 13
-    val today = LocalDate.now()
-    val start = today.minusDays((weeks - 1) * 7L + (today.dayOfWeek.value - 1))
-    Canvas(Modifier.fillMaxWidth().aspectRatio(1.87f)) {
-        val gap = 3.dp.toPx()
-        val cell = minOf((size.width - gap * (weeks - 1)) / weeks, (size.height - gap * 6) / 7)
-        val gridW = cell * weeks + gap * (weeks - 1)
-        val x0 = (size.width - gridW) / 2f
-        for (c in 0 until weeks) for (r in 0 until 7) {
-            val d = start.plusDays(c * 7L + r)
-            if (d.isAfter(today)) continue
-            val sec = s.secByDay[d] ?: 0
-            val color = when {
-                sec < 60 -> Color.White.copy(alpha = 0.12f)
-                sec < goalSec / 2 -> Gold.copy(alpha = 0.35f)
-                sec < goalSec -> Gold.copy(alpha = 0.65f)
-                else -> Gold
-            }
-            val tl = Offset(x0 + c * (cell + gap), r * (cell + gap))
-            drawRoundRect(color, tl, Size(cell, cell), CornerRadius(cell * 0.25f))
-            if (d == today) drawRoundRect(Color.White, tl, Size(cell, cell), CornerRadius(cell * 0.25f), style = Stroke(1.6.dp.toPx()))
-        }
-    }
-}
-
-@Composable
-private fun GeneralStats(s: Stats) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle("Your reading")
-        val tiles = listOf(
-            Triple("Today", fmtDur(s.todaySec), "⏱"), Triple("This week", fmtDur(s.weekSec), "📅"),
-            Triple("Daily average (30d)", fmtDur(s.avg30Sec), "📈"), Triple("Best day", fmtDur(s.bestDaySec), "🏅"),
-            Triple("Total time", fmtDur(s.totalSec), "⌛"), Triple("Books finished", "${s.finishedBooks}", "✅"),
-            Triple("Days read (30d)", "${s.daysRead30}", "🗓"), Triple("Words looked up", "${s.wordCount}", "🔤"),
-        )
-        tiles.chunked(2).forEach { row ->
-            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (label, value, icon) ->
-                    Surface(Modifier.weight(1f), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(icon, fontSize = 22.sp)
-                            Column(Modifier.padding(start = 10.dp)) {
-                                Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                                Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 1)
-                            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(Modifier.weight(1f), shape = RoundedCornerShape(20.dp), color = cs.surface.copy(alpha = 0.75f)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.LocalFireDepartment, null, tint = Flame, modifier = Modifier.size(22.dp))
+                            Text("  STREAK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant, letterSpacing = 1.sp)
+                        }
+                        Text(
+                            "${s.streak}",
+                            style = TextStyle(brush = Brush.verticalGradient(listOf(Gold, Flame)), fontSize = 52.sp, fontWeight = FontWeight.Black, lineHeight = 56.sp),
+                        )
+                        Text("day streak", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                        Text("Best ${s.bestStreak}", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                    }
+                }
+                Surface(Modifier.weight(1f), shape = RoundedCornerShape(20.dp), color = cs.surface.copy(alpha = 0.75f)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Schedule, null, tint = cs.primary, modifier = Modifier.size(22.dp))
+                            Text("  THIS WEEK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant, letterSpacing = 1.sp)
+                        }
+                        val (big, small) = bigTime(s.weekSec)
+                        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp)) {
+                            Text(big, fontSize = 44.sp, fontWeight = FontWeight.Black, color = cs.primary, lineHeight = 52.sp)
+                            Text(small, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cs.primary, modifier = Modifier.padding(start = 3.dp, bottom = 8.dp))
+                        }
+                        val g = s.growthPct
+                        val gi: ImageVector
+                        val gc: Color
+                        val gt: String
+                        when {
+                            g == null -> { gi = Icons.Outlined.TrendingFlat; gc = cs.onSurfaceVariant; gt = "No data for last week" }
+                            g > 0 -> { gi = Icons.Outlined.TrendingUp; gc = Good; gt = "+$g% vs last week" }
+                            g < 0 -> { gi = Icons.Outlined.TrendingDown; gc = Bad; gt = "$g% vs last week" }
+                            else -> { gi = Icons.Outlined.TrendingFlat; gc = cs.onSurfaceVariant; gt = "Same as last week" }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(gi, null, tint = gc, modifier = Modifier.size(16.dp))
+                            Text(" $gt", fontSize = 12.sp, color = gc, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row {
+                    Text("Today", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("${fmtDur(s.todaySec)} of ${Graph.prefs.dailyGoalMin}m goal", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                }
+                LinearProgressIndicator(
+                    progress = { (s.todaySec.toFloat() / goal).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = if (s.todaySec >= goal) Good else cs.primary, trackColor = cs.onPrimaryContainer.copy(alpha = 0.14f),
+                )
+            }
         }
-        WeekBars(s)
+    }
+}
+
+private fun bigTime(sec: Int): Pair<String, String> {
+    val m = sec / 60
+    return if (m >= 60) "${m / 60}" to "h ${"%02d".format(m % 60)}m" else "$m" to "m"
+}
+
+// ---------------------------------------------------------------------------------------------
+// Swipeable activity card: streak matrix  <->  reading-time chart
+// ---------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ActivityPager(s: Stats) {
+    val cs = MaterialTheme.colorScheme
+    val pager = rememberPagerState { 2 }
+    var weekly by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(24.dp), color = cs.surfaceContainer) {
+        Column(Modifier.padding(vertical = 14.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBubble(if (pager.currentPage == 0) Icons.Outlined.CalendarMonth else Icons.Outlined.BarChart, 34.dp)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(if (pager.currentPage == 0) "Reading streak" else if (weekly) "Weekly reading time" else "Daily reading time", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Swipe for ${if (pager.currentPage == 0) "reading time" else "your streak"}", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                }
+                if (pager.currentPage == 1) Segmented(listOf("day" to "Daily", "week" to "Weekly"), if (weekly) "week" else "day", { weekly = it == "week" }, Modifier.width(150.dp))
+            }
+            HorizontalPager(pager, Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Top, beyondViewportPageCount = 1) { page ->
+                Box(Modifier.padding(horizontal = 16.dp)) { if (page == 0) StreakPage(s) else TimeChartPage(s, weekly) }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
+                repeat(2) { i ->
+                    Box(Modifier.padding(3.dp).size(if (pager.currentPage == i) 18.dp else 6.dp, 6.dp).clip(CircleShape).background(if (pager.currentPage == i) cs.primary else cs.outlineVariant))
+                }
+            }
+        }
+    }
+}
+
+private fun level(sec: Int, goalSec: Int) = when {
+    sec < MIN_DAY_SEC -> 0
+    sec < goalSec * 0.25 -> 1
+    sec < goalSec * 0.5 -> 2
+    sec < goalSec -> 3
+    else -> 4
+}
+
+@Composable
+private fun StreakPage(s: Stats) {
+    val cs = MaterialTheme.colorScheme
+    val goalSec = Graph.prefs.dailyGoalMin * 60
+    val today = LocalDate.now()
+    val weeks = 15
+    val start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks((weeks - 1).toLong())
+    var picked by remember { mutableStateOf<LocalDate?>(null) }
+    val empty = lerp(cs.surfaceContainerHighest, cs.onSurface, 0.10f)
+    val marks = listOf(0.38f, 0.58f, 0.80f, 1f).map { lerp(cs.surfaceContainer, cs.primary, it) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val labelW = 16.dp
+            val gap = 3.dp
+            val cell: Dp = (maxWidth - labelW - gap * (weeks - 1)) / weeks
+            val dens = LocalDensity.current
+            Row {
+                Column(Modifier.width(labelW), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    listOf("M", "", "W", "", "F", "", "S").forEach { Box(Modifier.height(cell), contentAlignment = Alignment.CenterStart) { Text(it, fontSize = 9.sp, color = cs.onSurfaceVariant) } }
+                }
+                Canvas(
+                    Modifier.weight(1f).height(cell * 7 + gap * 6)
+                        .pointerInput(weeks, start) {
+                            detectTapGestures { p ->
+                                val cw = with(dens) { (cell + gap).toPx() }
+                                val col = (p.x / cw).toInt()
+                                val row = (p.y / cw).toInt()
+                                if (col in 0 until weeks && row in 0..6) {
+                                    val d = start.plusDays((col * 7 + row).toLong())
+                                    if (!d.isAfter(today)) picked = if (picked == d) null else d
+                                }
+                            }
+                        },
+                ) {
+                    val c = cell.toPx(); val g = gap.toPx()
+                    for (w in 0 until weeks) for (r in 0..6) {
+                        val d = start.plusDays((w * 7 + r).toLong())
+                        if (d.isAfter(today)) continue
+                        val sec = s.secByDay[d] ?: 0
+                        val lv = level(sec, goalSec)
+                        val col = if (lv == 0) empty else marks[lv - 1]
+                        val tl = Offset(w * (c + g), r * (c + g))
+                        drawRoundRect(col, tl, Size(c, c), CornerRadius(c * 0.28f))
+                        if (d == today) drawRoundRect(cs.onSurface, tl, Size(c, c), CornerRadius(c * 0.28f), style = Stroke(1.6.dp.toPx()))
+                        if (d == picked) drawRoundRect(cs.tertiary, tl, Size(c, c), CornerRadius(c * 0.28f), style = Stroke(2.dp.toPx()))
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val p = picked
+            Text(
+                if (p != null) "${p.format(DateTimeFormatter.ofPattern("EEE d MMM"))}  ·  ${fmtDur(s.secByDay[p] ?: 0)}" else "Tap a day to see its reading time",
+                fontSize = 12.sp, fontWeight = if (p != null) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (p != null) cs.onSurface else cs.onSurfaceVariant, modifier = Modifier.weight(1f),
+            )
+            Text("Less ", fontSize = 10.sp, color = cs.onSurfaceVariant)
+            (listOf(empty) + marks).forEach { Box(Modifier.padding(horizontal = 1.5.dp).size(11.dp).clip(RoundedCornerShape(3.dp)).background(it)) }
+            Text(" More", fontSize = 10.sp, color = cs.onSurfaceVariant)
+        }
+        val mon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val days = (0..6).map { mon.plusDays(it.toLong()) }
+        val mx = max(goalSec, days.maxOf { s.secByDay[it] ?: 0 }).toFloat()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            days.forEach { d ->
+                val sec = s.secByDay[d] ?: 0
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (sec >= 60) "${sec / 60}m" else if (d.isAfter(today)) "" else "–", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (sec >= 60) cs.onSurface else cs.onSurfaceVariant)
+                    Box(Modifier.padding(vertical = 3.dp).width(14.dp).height(38.dp), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(empty))
+                        Box(Modifier.fillMaxWidth().height(maxOf(38.dp * (sec / mx), if (sec >= 60) 4.dp else 0.dp)).clip(RoundedCornerShape(4.dp)).background(cs.primary))
+                    }
+                    Text(d.dayOfWeek.getDisplayName(DTStyle.NARROW, Locale.getDefault()), fontSize = 10.sp, color = if (d == today) cs.primary else cs.onSurfaceVariant, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+    }
+}
+
+private data class Bar(val label: String, val sec: Int, val caption: String)
+
+@Composable
+private fun TimeChartPage(s: Stats, weekly: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    val today = LocalDate.now()
+    val goal = Graph.prefs.dailyGoalMin * 60
+    val bars: List<Bar> = if (!weekly) {
+        (13 downTo 0).map { i ->
+            val d = today.minusDays(i.toLong())
+            Bar(if (i == 0) "T" else "${d.dayOfMonth}", s.secByDay[d] ?: 0, d.format(DateTimeFormatter.ofPattern("EEE d MMM")))
+        }
+    } else {
+        val mon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        (11 downTo 0).map { i ->
+            val w = mon.minusWeeks(i.toLong())
+            val sec = (0..6).sumOf { s.secByDay[w.plusDays(it.toLong())] ?: 0 }
+            Bar(if (i == 0) "Now" else w.format(DateTimeFormatter.ofPattern("d/M")), sec, "Week of " + w.format(DateTimeFormatter.ofPattern("d MMM")))
+        }
+    }
+    var sel by remember(weekly) { mutableStateOf(bars.lastIndex) }
+    val ref = if (weekly) goal * 7 else goal
+    val mx = max(bars.maxOf { it.sec }, ref).toFloat()
+    val total = bars.sumOf { it.sec }
+    val active = bars.count { it.sec >= MIN_DAY_SEC }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(fmtDur(bars[sel].sec), fontWeight = FontWeight.Black, fontSize = 30.sp, color = cs.primary)
+                Text(bars[sel].caption, fontSize = 12.sp, color = cs.onSurfaceVariant)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("Total ${fmtDur(total)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Average ${fmtDur(total / bars.size)} ${if (weekly) "/ week" else "/ day"}", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                Text("$active active ${if (weekly) "weeks" else "days"}", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            }
+        }
+        val barArea = 120.dp
+        val track = lerp(cs.surfaceContainerHighest, cs.onSurface, 0.07f)
+        Row(Modifier.fillMaxWidth().height(barArea + 18.dp), horizontalArrangement = Arrangement.spacedBy(if (weekly) 6.dp else 4.dp), verticalAlignment = Alignment.Bottom) {
+            bars.forEachIndexed { i, b ->
+                Column(Modifier.weight(1f).clickable { sel = i }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(barArea), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(track))
+                        Box(Modifier.fillMaxWidth().height(barArea * (b.sec / mx).coerceIn(0f, 1f)).clip(RoundedCornerShape(5.dp)).background(if (i == sel) cs.primary else cs.primary.copy(alpha = 0.6f)))
+                        val goalFrac = ref / mx
+                        if (goalFrac in 0.05f..1f) Box(Modifier.fillMaxWidth().padding(bottom = barArea * goalFrac).height(1.5.dp).background(cs.tertiary.copy(alpha = 0.85f)).align(Alignment.BottomCenter))
+                    }
+                    Text(b.label, fontSize = 9.sp, maxLines = 1, color = if (i == sel) cs.primary else cs.onSurfaceVariant, fontWeight = if (i == sel) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+        Text("Orange line = ${if (weekly) "weekly" else "daily"} goal (${fmtDur(ref)})", fontSize = 11.sp, color = cs.onSurfaceVariant)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Other stats (Liseur-style overview tiles), then time per book
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun MoreStats(s: Stats, books: List<Book>) {
+    val today = LocalDate.now()
+    val monthSec = s.secByDay.filterKeys { it.year == today.year && it.month == today.month }.values.sum()
+    val activeDays = s.secByDay.count { it.value >= MIN_DAY_SEC }
+    val avgActive = if (activeDays == 0) 0 else (s.totalSec / activeDays).toInt()
+    val byDow = s.secByDay.entries.groupBy { it.key.dayOfWeek }.mapValues { e -> e.value.sumOf { it.value } }
+    val fav = byDow.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.key?.getDisplayName(DTStyle.FULL, Locale.getDefault()) ?: "None yet"
+    val tiles = listOf(
+        Triple(Icons.Outlined.Schedule, fmtDur(s.totalSec), "Total reading time"),
+        Triple(Icons.Outlined.Today, fmtDur(s.todaySec), "Read today"),
+        Triple(Icons.Outlined.CalendarMonth, fmtDur(monthSec), "This month"),
+        Triple(Icons.Outlined.Speed, fmtDur(avgActive), "Average per reading day"),
+        Triple(Icons.Outlined.EmojiEvents, fmtDur(s.bestDaySec), "Longest day"),
+        Triple(Icons.Outlined.LocalFireDepartment, "${s.bestStreak} days", "Longest streak"),
+        Triple(Icons.Outlined.TrackChanges, "${s.daysRead30} of 30", "Days read, last 30"),
+        Triple(Icons.Outlined.Event, fav, "Favourite day"),
+        Triple(Icons.Outlined.DoneAll, "${s.finishedBooks}", "Books finished"),
+        Triple(Icons.Outlined.AutoStories, "${books.count { it.status == Status.READING }}", "Books in progress"),
+        Triple(Icons.Outlined.Translate, "${s.wordCount}", "Words looked up"),
+        Triple(Icons.Outlined.LibraryBooks, "${books.size}", "Books in library"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Overview")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            tiles.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (ic, v, l) -> StatTile(ic, v, l, Modifier.weight(1f)) }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun WeekBars(s: Stats) {
-    val max = (s.last7.maxOfOrNull { it.second } ?: 0).coerceAtLeast(60)
-    val bar = MaterialTheme.colorScheme.primary
-    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-    Surface(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(Modifier.padding(14.dp)) {
-            Text("Last 7 days", fontWeight = FontWeight.Bold)
-            Row(Modifier.fillMaxWidth().height(110.dp).padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
-                s.last7.forEach { (d, sec) ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                        Text(if (sec >= 60) fmtDur(sec) else "", fontSize = 9.sp)
-                        Box(
-                            Modifier.width(22.dp).height((70f * sec / max).coerceAtLeast(4f).dp)
-                                .background(if (sec >= 60) bar else dim, RoundedCornerShape(6.dp)),
-                        )
-                        Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2), fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+private fun TimeByBook(books: List<Book>) {
+    val top = books.filter { it.seconds > 0 }.sortedByDescending { it.seconds }.take(5)
+    if (top.isEmpty()) return
+    val mx = top.first().seconds.toFloat()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Time by book")
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                top.forEach { b ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Cover(b, Modifier.size(34.dp, 50.dp), showProgress = false)
+                        Column(Modifier.weight(1f)) {
+                            Row {
+                                Text(b.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(fmtDur(b.seconds), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                            }
+                            LinearProgressIndicator(
+                                progress = { (b.seconds / mx).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(5.dp).clip(CircleShape),
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            )
+                        }
                     }
                 }
             }

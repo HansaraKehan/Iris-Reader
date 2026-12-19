@@ -213,10 +213,5 @@ a{color:#4a90d9}img{max-width:100%}.pw-ph{opacity:.7;margin-bottom:4px}hr.pw-sep
 $css$extra$js</head><body>$body</body></html>"""
     }
 
-    fun plain(html: String): String = html
-        .replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
-        .replace(Regex("(?i)<br\\s*/?>|</p>|</div>|</li>"), " ")
-        .replace(Regex("<[^>]*>"), "")
-        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-        .replace(Regex("\\s+"), " ").trim()
+    fun plain(html: String): String = TextClean.meaning(html)
 }

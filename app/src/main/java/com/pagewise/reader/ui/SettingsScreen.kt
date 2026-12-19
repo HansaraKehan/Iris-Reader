@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -13,42 +14,79 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LibraryBooks
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.pagewise.reader.Graph
+import com.pagewise.reader.data.Mood
 import com.pagewise.reader.dict.DictInfo
 import com.pagewise.reader.reader.ExternalDict
+import com.pagewise.reader.reader.PageFx
 import com.pagewise.reader.reader.RTHEMES
 import com.pagewise.reader.reader.ReaderActivity
+import com.pagewise.reader.reader.popupColors
+import com.pagewise.reader.reader.rtheme
 import com.pagewise.reader.reader.textureAssets
 import com.pagewise.reader.work.WordNotifyWorker
 import com.pagewise.reader.work.WordsWidget
@@ -56,58 +94,120 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Reading options, shared by the Settings tab and the in-reader sheet. */
+// ---------------------------------------------------------------------------------------------
+// Reading options (shared by the Settings pages and the in-reader sheet)
+// ---------------------------------------------------------------------------------------------
+
 @Composable
-fun ReadingSettingsContent() {
+fun ThemePicker() {
     val p = Graph.prefs
-    val ctx = LocalContext.current
-    Text("Theme", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(RTHEMES) { t ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { p.theme = t.id }) {
+                val shown = rtheme(t.id)
                 Box(
-                    Modifier.size(46.dp).background(t.bg, CircleShape).border(ringed(p.theme == t.id), CircleShape),
+                    Modifier.size(50.dp).background(shown.bg, CircleShape).border(ringed(p.theme == t.id), CircleShape),
                     contentAlignment = Alignment.Center,
-                ) { Text("Aa", color = t.fg, fontWeight = FontWeight.Bold) }
-                Text(t.label, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                ) { Text("Aa", color = shown.fg, fontWeight = FontWeight.Bold) }
+                Text(t.label, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
-    SwitchRow("Page flipping (one column)", p.pagedMode, "Off = continuous scroll") { p.pagedMode = it }
+}
+
+@Composable
+fun TextSettingsContent() {
+    val p = Graph.prefs
+    ThemePicker()
     ChoiceRow("Font", listOf("serif" to "Serif", "sans" to "Sans", "mono" to "Mono", "system" to "System"), p.font) { p.font = it }
-    SliderRow("Font size", p.fontSize.toFloat(), 60f..220f, "${p.fontSize}%", steps = 31) { p.fontSize = (it / 5).toInt() * 5 }
+    SliderRow("Font size", p.fontSize.toFloat(), 60f..300f, "${p.fontSize}%", steps = 47) { p.fontSize = (it / 5).toInt() * 5 }
     SliderRow("Line spacing", p.lineHeight, 1.1f..2.2f, "%.2f".format(p.lineHeight)) { p.lineHeight = (it * 20).toInt() / 20f }
     SliderRow("Side margin", p.margin.toFloat(), 6f..60f, "${p.margin}", steps = 53) { p.margin = it.toInt() }
+    SwitchRow("Justify text", p.justify) { p.justify = it }
+}
 
+@Composable
+fun TextureSettingsContent() {
+    val p = Graph.prefs
+    val ctx = LocalContext.current
     val texts = remember { textureAssets(ctx) }
     val opts = listOf("none" to "None", "paper" to "Paper", "linen" to "Linen", "parchment" to "Parchment") +
         texts.map { "tex:$it" to it.substringBeforeLast('.').removePrefix("librera_").replace('_', ' ').take(18) }
     ChoiceRow("Page texture", opts, p.texture) { p.texture = it }
     if (p.texture != "none") SliderRow("Texture strength", p.textureStrength, 0f..1f, "${(p.textureStrength * 100).toInt()}%") { p.textureStrength = it }
+}
 
-    SwitchRow("Tap screen edges to turn pages", p.tapZones) { p.tapZones = it }
-    SwitchRow("Keep screen on", p.keepScreenOn) { p.keepScreenOn = it }
-    SwitchRow("Show page footer", p.showFooter) { p.showFooter = it }
+@Composable
+fun PageTurnContent() {
+    val p = Graph.prefs
+    ChoiceRow("Page turn animation", PageFx.KINDS, p.pageAnim) { p.pageAnim = it }
+    if (p.pageAnim != "none") SliderRow("Animation speed", p.pageAnimMs.toFloat(), 120f..700f, "${p.pageAnimMs} ms") { p.pageAnimMs = (it / 20).toInt() * 20 }
+    SwitchRow("Tap screen edges to turn pages", p.tapZones, "Left edge goes back, right edge goes forward") { p.tapZones = it }
+    SwitchRow("Pinch to change text size", p.pinchZoom, "Spread or pinch two fingers on the page") { p.pinchZoom = it }
+    SwitchRow("Volume keys turn pages", p.volumeKeys) { p.volumeKeys = it }
+}
+
+@Composable
+fun DisplayContent() {
+    val p = Graph.prefs
+    val ctx = LocalContext.current
+    SwitchRow("Keep screen on while reading", p.keepScreenOn) { p.keepScreenOn = it }
+    SwitchRow("Show page footer", p.showFooter, "Chapter, page number and progress") { p.showFooter = it }
     SwitchRow("Use system brightness", p.brightness < 0f) { p.brightness = if (it) -1f else 0.6f }
     if (p.brightness >= 0f) SliderRow("Brightness", p.brightness, 0.02f..1f, "${(p.brightness * 100).toInt()}%") { p.brightness = it }
+    SwitchRow("PDF: show original pages", p.pdfOriginal, "Off reflows PDF text into pages that fit the screen") { p.pdfOriginal = it }
     LaunchedEffect(p.brightness, p.keepScreenOn) { (ctx as? ReaderActivity)?.applyWindowPrefs() }
 }
 
+/** Quick sheet inside the reader. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadingSettingsSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-            ReadingSettingsContent()
+            TextSettingsContent()
+            PageTurnContent()
+            TextureSettingsContent()
+            DisplayContent()
         }
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Settings hub
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun HubRow(icon: ImageVector, title: String, summary: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBubble(icon, 42.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(summary, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Group(title: String, content: @Composable () -> Unit) {
+    Text(title.uppercase(), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp))
+    content()
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(onAddBooks: () -> Unit, onScan: () -> Unit, onChanged: () -> Unit) {
     val p = Graph.prefs
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    var page by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = page != "") { page = "" }
 
     val dictPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) scope.launch {
@@ -121,104 +221,171 @@ fun SettingsScreen(onAddBooks: () -> Unit, onScan: () -> Unit, onChanged: () -> 
         WordNotifyWorker.schedule(ctx)
         if (!ok) Toast.makeText(ctx, "Notifications are blocked for Iris Reader", Toast.LENGTH_SHORT).show()
     }
-
     val dictVersion = Graph.dicts.version
     val dicts by produceState(emptyList<DictInfo>(), dictVersion) {
         value = withContext(Dispatchers.IO) {
-            Graph.dicts.list().forEach { Graph.dicts.get(it.id) }   // opens each once so its real name is known
+            Graph.dicts.list().forEach { Graph.dicts.get(it.id) }
             Graph.dicts.list()
         }
     }
     val apps by produceState(emptyList<ExternalDict.AppInfo>()) { value = withContext(Dispatchers.IO) { ExternalDict.installed(ctx) } }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-        Text("Settings", fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
-
-        SettingsHeader("Reading")
-        ReadingSettingsContent()
-
-        SettingsHeader("Dictionaries")
-        Text(
-            "Supports StarDict (.ifo .idx .dict/.dict.dz .syn) and MDict (.mdx .mdd plus css/js). Pick the files together, or a .zip.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        Row(Modifier.padding(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { dictPicker.launch(arrayOf("*/*")) }) { Text("Import dictionary") }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        val title = when (page) {
+            "appearance" -> "Appearance"; "reading" -> "Text and pages"; "turning" -> "Page turning"; "display" -> "Screen"
+            "dict" -> "Dictionaries"; "lookup" -> "Word lookup"; "popup" -> "Meaning window"; "stats" -> "Goals and pet"
+            "words" -> "Words, widget and notifications"; "library" -> "Library"; "about" -> "About"; else -> "Settings"
         }
-        if (dicts.isEmpty()) Text("No dictionaries yet.", modifier = Modifier.padding(horizontal = 16.dp))
-        dicts.forEach { d ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(d.name, fontWeight = FontWeight.SemiBold)
-                    Text(d.type, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        Row(Modifier.fillMaxWidth().padding(start = if (page == "") 20.dp else 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (page != "") IconButton(onClick = { page = "" }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = if (page == "") 28.sp else 21.sp)
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+            when (page) {
+                "" -> {
+                    Group("Look") {
+                        HubRow(Icons.Outlined.Palette, "Appearance", "${accentOf(p.accent).label} accent, ${when (p.themeMode) { "light" -> "light"; "dark" -> "dark"; else -> "follows system" }}") { page = "appearance" }
+                    }
+                    Group("Reading") {
+                        HubRow(Icons.Outlined.TextFields, "Text and pages", "${p.fontSize}% ${p.font}, ${p.texture.removePrefix("tex:").take(14)} texture") { page = "reading" }
+                        HubRow(Icons.Outlined.TouchApp, "Page turning", "${PageFx.KINDS.first { it.first == p.pageAnim }.second}, tap and pinch") { page = "turning" }
+                        HubRow(Icons.Outlined.MenuBook, "Screen", "Brightness, footer, PDF mode") { page = "display" }
+                    }
+                    Group("Dictionary") {
+                        HubRow(Icons.Outlined.Translate, "Dictionaries", "${dicts.size} installed (StarDict, MDict)") { page = "dict" }
+                        HubRow(Icons.Outlined.Search, "Word lookup", if (p.lookupMode == "external") "Other dictionary app" else "Built-in dictionary") { page = "lookup" }
+                        HubRow(Icons.Outlined.ZoomIn, "Meaning window", "Size, text scale, theme, contrast") { page = "popup" }
+                    }
+                    Group("Motivation") {
+                        HubRow(Icons.Outlined.Flag, "Goals and pet", "${p.dailyGoalMin} min a day, ${p.pet}") { page = "stats" }
+                        HubRow(Icons.Outlined.Notifications, "Words, widget and notifications", if (p.notifEnabled) "Notification every ${p.notifHours} h" else "Notifications off") { page = "words" }
+                    }
+                    Group("Library") {
+                        HubRow(Icons.Outlined.LibraryBooks, "Library", "Add books, scan a folder") { page = "library" }
+                        HubRow(Icons.Outlined.Info, "About", "Iris Reader") { page = "about" }
+                    }
                 }
-                TextButton(onClick = {
-                    if (p.dictA == d.id) p.dictA = ""
-                    if (p.dictB == d.id) p.dictB = ""
-                    Graph.dicts.remove(d.id)
-                }) { Text("Delete") }
+                "appearance" -> {
+                    Text("Colour mode", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+                    Segmented(listOf("system" to "System", "light" to "Light", "dark" to "Dark"), p.themeMode, { p.themeMode = it }, Modifier.padding(horizontal = 16.dp).fillMaxWidth())
+                    Note("System switches between light and dark automatically.")
+                    Text("Accent colour", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 8.dp), fontWeight = FontWeight.SemiBold)
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ACCENTS.forEach { a ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { p.accent = a.id }) {
+                                Box(Modifier.size(46.dp).background(a.color, CircleShape).border(ringed(p.accent == a.id), CircleShape), contentAlignment = Alignment.Center) {
+                                    if (p.accent == a.id) Icon(Icons.Outlined.Check, null, tint = Color.White)
+                                }
+                                Text(a.label, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+                            }
+                        }
+                    }
+                    Note("The accent colour is used for every screen, card, chart and badge in the app.")
+                }
+                "reading" -> { TextSettingsContent(); TextureSettingsContent() }
+                "turning" -> PageTurnContent()
+                "display" -> DisplayContent()
+                "dict" -> {
+                    Note("Supports StarDict (.ifo .idx .dict or .dict.dz .syn) and MDict (.mdx .mdd with css and js). Pick the files together, or a .zip.")
+                    Button(onClick = { dictPicker.launch(arrayOf("*/*")) }, modifier = Modifier.padding(16.dp, 8.dp)) {
+                        Icon(Icons.Outlined.Upload, null, Modifier.size(18.dp)); Text("  Import dictionary")
+                    }
+                    if (dicts.isEmpty()) Note("No dictionaries yet.")
+                    dicts.forEach { d ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconBubble(Icons.Outlined.Translate, 36.dp)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(d.name, fontWeight = FontWeight.SemiBold)
+                                Text(d.type, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = {
+                                if (p.dictA == d.id) p.dictA = ""
+                                if (p.dictB == d.id) p.dictB = ""
+                                Graph.dicts.remove(d.id)
+                            }) { Icon(Icons.Outlined.Delete, "Delete") }
+                        }
+                    }
+                    val dictOpts = listOf("" to "None") + dicts.map { it.id to it.name.take(24) }
+                    ChoiceRow("First dictionary", dictOpts, p.dictA) { p.dictA = it }
+                    ChoiceRow("Second dictionary (shown together with the first)", dictOpts, p.dictB) { p.dictB = it }
+                }
+                "lookup" -> {
+                    Note("What happens when you press and hold a word.")
+                    ChoiceRow(null, listOf("builtin" to "Built-in dictionary", "external" to "Other dictionary app"), p.lookupMode) { p.lookupMode = it }
+                    if (p.lookupMode == "external") {
+                        val appOpts = listOf("" to "None") + apps.map { it.pkg to it.label.take(24) }
+                        if (apps.isEmpty()) Note("No compatible dictionary apps found (ColorDict-style or text-processing apps).")
+                        ChoiceRow("First app", appOpts, p.extAppA) { p.extAppA = it }
+                        ChoiceRow("Second app (optional, opens beside the first)", appOpts, p.extAppB) { p.extAppB = it }
+                        Note("Floating windows depend on the dictionary app and your phone. Apps that don't support them open normally.")
+                    }
+                    SliderRow("Window height", p.panelHeightPct.toFloat(), 25f..65f, "${p.panelHeightPct}% of screen", steps = 7) { p.panelHeightPct = it.toInt() }
+                }
+                "popup" -> {
+                    val t = rtheme(p.theme)
+                    val (pbg, pfg) = popupColors(t.bg, t.fg)
+                    Surface(Modifier.padding(16.dp).fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = pbg, shadowElevation = 4.dp) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("serendipity", color = pfg, fontWeight = FontWeight.Bold, fontSize = (19 * p.popupScale / 100f).sp)
+                            Text("noun  ·  the happy chance of finding something good without looking for it.", color = pfg, fontSize = (14 * p.popupScale / 100f).sp, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                    Note("Pinch inside the meaning window while reading to scale it. The size is remembered.")
+                    SliderRow("Window width", p.popupWidthPct.toFloat(), 55f..100f, "${p.popupWidthPct}%", steps = 8) { p.popupWidthPct = it.toInt() }
+                    SliderRow("Window height", p.panelHeightPct.toFloat(), 25f..65f, "${p.panelHeightPct}% of screen", steps = 7) { p.panelHeightPct = it.toInt() }
+                    SliderRow("Text scale", p.popupScale.toFloat(), 60f..300f, "${p.popupScale}%") { p.popupScale = (it / 5).toInt() * 5 }
+                    ChoiceRow("Theme", listOf("reader" to "Same as book", "auto" to "System", "light" to "Light", "dark" to "Dark", "sepia" to "Sepia", "black" to "Black"), p.popupTheme) { p.popupTheme = it }
+                    SliderRow("Text contrast", p.popupContrast.toFloat(), 0f..100f, "${p.popupContrast}%") { p.popupContrast = it.toInt() }
+                    ChoiceRow("Background", listOf("default" to "From theme", "white" to "White", "cream" to "Cream", "mist" to "Mist", "graphite" to "Graphite", "black" to "Black"), p.popupBg) { p.popupBg = it }
+                }
+                "stats" -> {
+                    SliderRow("Daily reading goal", p.dailyGoalMin.toFloat(), 5f..120f, "${p.dailyGoalMin} min", steps = 22) { p.dailyGoalMin = (it / 5).toInt() * 5 }
+                    Text("Pet", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PET_KINDS.forEach { k ->
+                            Box(
+                                Modifier.size(76.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape).border(ringed(p.pet == k), CircleShape).clickable { p.pet = k },
+                                contentAlignment = Alignment.Center,
+                            ) { Pet(k, Mood.HAPPY, 62.dp) }
+                        }
+                    }
+                    Note("Your pet is happy when your weekly reading time grows and you read on most days, and sad when you skip days.")
+                }
+                "words" -> {
+                    Group("Notifications") {
+                        SwitchRow("Show a saved word and its meaning", p.notifEnabled, "Most searched and latest words come first") { on ->
+                            if (on && Build.VERSION.SDK_INT >= 33 &&
+                                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            else { p.notifEnabled = on; WordNotifyWorker.schedule(ctx) }
+                        }
+                        if (p.notifEnabled) {
+                            ChoiceRow("Every", listOf(1, 2, 3, 6, 12, 24).map { "$it" to "$it h" }, p.notifHours.toString()) { p.notifHours = it.toInt(); WordNotifyWorker.schedule(ctx) }
+                            OutlinedButton(
+                                onClick = { scope.launch { val ok = withContext(Dispatchers.IO) { WordNotifyWorker.post(ctx) }; if (!ok) Toast.makeText(ctx, "Nothing to show yet. Look up some words first.", Toast.LENGTH_SHORT).show() } },
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            ) { Text("Send a test notification") }
+                        }
+                    }
+                    Group("Widget") {
+                        SliderRow("Widget text size", p.widgetFontSp.toFloat(), 10f..24f, "${p.widgetFontSp} sp", steps = 13) { p.widgetFontSp = it.toInt(); WordsWidget.refresh(ctx) }
+                        Note("The widget has a solid background: white in light mode and black in dark mode. Add it from your home screen: long-press, Widgets, Iris Reader. You can also change its text size with the A- and A+ buttons on the widget.")
+                    }
+                }
+                "library" -> {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onAddBooks) { Icon(Icons.Outlined.AutoStories, null, Modifier.size(18.dp)); Text("  Add books") }
+                        OutlinedButton(onClick = onScan) { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)); Text("  Scan folder") }
+                    }
+                    Note("EPUB and PDF. Books you open are copied into the app so they keep working if the original moves.")
+                }
+                else -> {
+                    val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+                    Text("Iris Reader $ver", Modifier.padding(16.dp), fontWeight = FontWeight.SemiBold)
+                    Note("A lightweight EPUB and PDF reader with built-in StarDict and MDict dictionaries, reading statistics, streaks and a word review list.")
+                }
             }
         }
-        val dictOpts = listOf("" to "None") + dicts.map { it.id to it.name.take(24) }
-        ChoiceRow("First dictionary", dictOpts, p.dictA) { p.dictA = it }
-        ChoiceRow("Second dictionary (shown together with the first)", dictOpts, p.dictB) { p.dictB = it }
-
-        SettingsHeader("Word lookup (press and hold a word)")
-        ChoiceRow(null, listOf("builtin" to "Built-in dictionary", "external" to "Other dictionary app"), p.lookupMode) { p.lookupMode = it }
-        if (p.lookupMode == "external") {
-            val appOpts = listOf("" to "None") + apps.map { it.pkg to it.label.take(24) }
-            if (apps.isEmpty()) Text("No compatible dictionary apps found (ColorDict-style or text-processing apps).", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
-            ChoiceRow("First app", appOpts, p.extAppA) { p.extAppA = it }
-            ChoiceRow("Second app (optional, opens beside the first)", appOpts, p.extAppB) { p.extAppB = it }
-            Text(
-                "Floating windows depend on the dictionary app and your phone. Apps that don't support them open normally.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        SliderRow("Floating window height", p.panelHeightPct.toFloat(), 25f..65f, "${p.panelHeightPct}% of screen", steps = 7) { p.panelHeightPct = it.toInt() }
-
-        SettingsHeader("Goals and pet")
-        SliderRow("Daily reading goal", p.dailyGoalMin.toFloat(), 5f..120f, "${p.dailyGoalMin} min", steps = 22) { p.dailyGoalMin = (it / 5).toInt() * 5 }
-        Text("Pet", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PET_KINDS.forEach { k ->
-                Box(
-                    Modifier.size(72.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).border(ringed(p.pet == k), CircleShape).clickable { p.pet = k },
-                    contentAlignment = Alignment.Center,
-                ) { Pet(k, com.pagewise.reader.data.Mood.HAPPY, 54.dp) }
-            }
-        }
-
-        SettingsHeader("Word notifications")
-        SwitchRow("Show a saved word and its meaning", p.notifEnabled, "Most-searched and latest words come first") { on ->
-            if (on && Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else { p.notifEnabled = on; WordNotifyWorker.schedule(ctx) }
-        }
-        if (p.notifEnabled) {
-            ChoiceRow("Every", listOf(1, 2, 3, 6, 12, 24).map { "$it" to "$it h" }, p.notifHours.toString()) {
-                p.notifHours = it.toInt(); WordNotifyWorker.schedule(ctx)
-            }
-            OutlinedButton(
-                onClick = { scope.launch { val ok = withContext(Dispatchers.IO) { WordNotifyWorker.post(ctx) }; if (!ok) Toast.makeText(ctx, "Nothing to show yet — look up some words first", Toast.LENGTH_SHORT).show() } },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) { Text("Send a test notification") }
-        }
-        Text(
-            "Home-screen widget: long-press your home screen → Widgets → Iris Reader.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.padding(16.dp, 8.dp),
-        )
-
-        SettingsHeader("Library")
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onAddBooks) { Text("Add books") }
-            OutlinedButton(onClick = onScan) { Text("Scan folder") }
-        }
-
-        SettingsHeader("About")
-        val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-        Text("Iris Reader $ver", modifier = Modifier.padding(horizontal = 16.dp))
     }
     LaunchedEffect(dictVersion) { WordsWidget.refresh(ctx); onChanged() }
 }

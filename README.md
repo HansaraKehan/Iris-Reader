@@ -20,3 +20,12 @@ Built-in: paper, linen, parchment (generated, no image files). The workflow also
 ## Dictionaries
 Settings → Dictionaries → Import. Pick all files of a dictionary together (e.g. .ifo + .idx + .dict.dz, or .mdx + .mdd + .css + .js) or a .zip. Choose a first and optional second dictionary; both show together in the floating panel.
 Not supported: MDict v3, encrypted MDX.
+
+
+## What changed in this version
+- Text-reflow reader (like Liseur): EPUB/PDF text is extracted and paginated to fit your screen. Page curl, slide, cover, fade or none; pinch to change text size (remembered).
+- Accent colour picker, automatic light/dark, vector icons everywhere, medal badges, 3D-style animated pets.
+- Home: continue-reading card, big streak and weekly time, swipeable streak matrix / reading-time chart (daily or weekly), overview tiles.
+- Meanings in Words, widget and notifications are cleaned from HTML. Widget has adjustable text size and a solid white/black background.
+- Meaning window: width, height, pinch text scale, theme, contrast and background options.
+- PDF files without selectable text fall back to original page images automatically.

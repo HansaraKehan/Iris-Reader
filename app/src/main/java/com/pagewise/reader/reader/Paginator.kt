@@ -1,0 +1,147 @@
+package com.pagewise.reader.reader
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.os.Build
+import android.text.Layout
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.AlignmentSpan
+import android.text.style.LeadingMarginSpan
+import android.text.style.StyleSpan
+
+class PageStyle(
+    val widthPx: Int, val heightPx: Int, val textPx: Float, val lineMult: Float,
+    val typeface: Typeface, val color: Int, val justify: Boolean,
+)
+
+/** A chapter laid out once at the page width; pages are just line ranges of it. */
+class ChapterLayout(val chapter: TextChapter, val text: CharSequence, val layout: StaticLayout, val pageStart: IntArray) {
+    val pages get() = pageStart.size
+    fun endLine(p: Int) = if (p + 1 < pageStart.size) pageStart[p + 1] else layout.lineCount
+    fun startOffset(p: Int) = layout.getLineStart(pageStart[p])
+    fun endOffset(p: Int) = layout.getLineEnd(endLine(p) - 1)
+    fun pageOfOffset(off: Int): Int {
+        val line = layout.getLineForOffset(off.coerceIn(0, text.length))
+        var p = 0
+        for (i in pageStart.indices) if (pageStart[i] <= line) p = i
+        return p
+    }
+}
+
+class PagedBook(val chapters: List<ChapterLayout>, val style: PageStyle) {
+    val firstPage = IntArray(chapters.size)
+    val pageCount: Int
+    val charsBefore = LongArray(chapters.size + 1)
+
+    init {
+        var n = 0
+        for (i in chapters.indices) { firstPage[i] = n; n += chapters[i].pages; charsBefore[i + 1] = charsBefore[i] + chapters[i].text.length }
+        pageCount = maxOf(1, n)
+    }
+
+    val totalChars get() = charsBefore.last().coerceAtLeast(1)
+
+    fun chapterOf(page: Int): Int {
+        var c = 0
+        for (i in chapters.indices) if (firstPage[i] <= page) c = i
+        return c
+    }
+
+    fun local(page: Int) = page - firstPage[chapterOf(page)]
+
+    /** Layout-independent position: (chapter index, char offset in that chapter) of the top of a page. */
+    fun anchorOf(page: Int): Pair<Int, Int> {
+        val c = chapterOf(page)
+        return c to chapters[c].startOffset(page - firstPage[c])
+    }
+
+    fun pageOf(chapter: Int, offset: Int): Int {
+        val c = chapter.coerceIn(0, chapters.lastIndex)
+        return firstPage[c] + chapters[c].pageOfOffset(offset)
+    }
+
+    fun fraction(chapter: Int, offset: Int): Float =
+        ((charsBefore[chapter.coerceIn(0, chapters.lastIndex)] + offset).toFloat() / totalChars).coerceIn(0f, 1f)
+
+    fun anchorForFraction(f: Float): Pair<Int, Int> {
+        val target = (f.coerceIn(0f, 1f) * totalChars).toLong()
+        var c = 0
+        for (i in chapters.indices) if (charsBefore[i] <= target) c = i
+        return c to (target - charsBefore[c]).toInt().coerceIn(0, chapters[c].text.length)
+    }
+}
+
+object Paginator {
+    fun build(chs: List<TextChapter>, st: PageStyle): PagedBook {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = st.textPx; typeface = st.typeface; color = st.color }
+        val out = chs.map { layoutChapter(it, st, paint) }
+        return PagedBook(out, st)
+    }
+
+    private fun layoutChapter(ch: TextChapter, st: PageStyle, paint: TextPaint): ChapterLayout {
+        val sb = SpannableStringBuilder()
+        val indent = (st.textPx * 1.4f).toInt()
+        ch.blocks.forEachIndexed { i, b ->
+            if (sb.isNotEmpty()) sb.append('\n')
+            val start = sb.length
+            if (b.level > 0) {
+                if (start > 0) { sb.append('\n') }
+                val s2 = sb.length
+                sb.append(b.text)
+                val e = sb.length
+                val scale = when (b.level) { 1 -> 1.45f; 2 -> 1.25f; else -> 1.1f }
+                sb.setSpan(AbsoluteSizeSpan((st.textPx * scale).toInt()), s2, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(StyleSpan(Typeface.BOLD), s2, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER), s2, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.append('\n')   // blank line after the heading
+            } else {
+                sb.append(b.text)
+                if (!b.text.startsWith("•") && i > 0 && ch.blocks[i - 1].level == 0)
+                    sb.setSpan(LeadingMarginSpan.Standard(indent, 0), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        if (sb.isEmpty()) sb.append(" ")
+        val b = StaticLayout.Builder.obtain(sb, 0, sb.length, paint, st.widthPx)
+            .setLineSpacing(0f, st.lineMult).setIncludePad(false)
+            .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY)
+            .setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NORMAL)
+        if (st.justify && Build.VERSION.SDK_INT >= 26) b.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
+        val layout = b.build()
+        val starts = ArrayList<Int>()
+        var top = 0
+        var startLine = 0
+        for (i in 0 until layout.lineCount) {
+            if (i == startLine) { top = layout.getLineTop(i); starts += i; continue }
+            if (layout.getLineBottom(i) - top > st.heightPx) {
+                startLine = i; top = layout.getLineTop(i); starts += i
+            }
+        }
+        return ChapterLayout(ch, sb, layout, starts.toIntArray())
+    }
+}
+
+class Highlight(val chapter: Int, val sStart: Int, val sEnd: Int, val wStart: Int, val wEnd: Int)
+
+/** Draws page [p] of [cl] with its top-left at the canvas origin. */
+fun drawPageText(c: Canvas, cl: ChapterLayout, p: Int, width: Int, sentenceFill: Paint?, wordFill: Paint?, hl: Highlight?, scratch: Path) {
+    val layout = cl.layout
+    val start = cl.pageStart[p]
+    val end = cl.endLine(p)
+    val top = layout.getLineTop(start)
+    val bottom = layout.getLineBottom(end - 1)
+    c.save()
+    c.clipRect(0f, 0f, width.toFloat(), (bottom - top).toFloat())
+    c.translate(0f, -top.toFloat())
+    if (hl != null && sentenceFill != null && wordFill != null) {
+        scratch.rewind(); layout.getSelectionPath(hl.sStart, hl.sEnd, scratch); c.drawPath(scratch, sentenceFill)
+        scratch.rewind(); layout.getSelectionPath(hl.wStart, hl.wEnd, scratch); c.drawPath(scratch, wordFill)
+    }
+    layout.draw(c)
+    c.restore()
+}

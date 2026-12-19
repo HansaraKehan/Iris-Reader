@@ -3,14 +3,14 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="6dp"
-    android:paddingBottom="6dp">
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
 
     <TextView
         android:id="@+id/w_word"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#FFFFFF"
+        android:textColor="@color/widget_text"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -18,8 +18,9 @@
         android:id="@+id/w_meaning"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:maxLines="2"
+        android:layout_marginTop="2dp"
         android:ellipsize="end"
-        android:textColor="#CCFFFFFF"
-        android:textSize="12sp" />
+        android:maxLines="3"
+        android:textColor="@color/widget_text_dim"
+        android:textSize="13sp" />
 </LinearLayout>

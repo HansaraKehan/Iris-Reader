@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_text">#FF141414</color>
+    <color name="widget_text_dim">#FF5B5B5B</color>
+    <color name="widget_divider">#1F000000</color>
+    <color name="widget_chip">#14000000</color>
+    <color name="ic_launcher_bg_start">#FF5B5BD6</color>
+    <color name="ic_launcher_bg_end">#FF8E4EC6</color>
+</resources>

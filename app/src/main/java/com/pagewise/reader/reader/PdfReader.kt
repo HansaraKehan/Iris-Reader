@@ -12,6 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -145,7 +148,7 @@ fun pickWord(words: List<PWord>, x: Float, y: Float): Triple<String, String, Pai
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PdfReader(act: ReaderActivity, book: Book) {
+fun PdfReader(act: ReaderActivity, book: Book, onReflow: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val file = remember { File(book.path) }
@@ -296,9 +299,10 @@ fun PdfReader(act: ReaderActivity, book: Book) {
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().background(theme.bg.copy(alpha = 0.96f)).statusBarsPadding().padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("←", color = theme.fg, fontSize = 22.sp, modifier = Modifier.clickable { act.finish() }.padding(12.dp))
+                androidx.compose.material3.IconButton(onClick = { act.finish() }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = theme.fg) }
                 Text(book.title, color = theme.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text("Aa", color = theme.fg, fontSize = 18.sp, modifier = Modifier.clickable { showSettings = true }.padding(12.dp))
+                if (onReflow != null) androidx.compose.material3.IconButton(onClick = { onReflow() }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.TextFields, "Text pages", tint = theme.fg) }
+                androidx.compose.material3.IconButton(onClick = { showSettings = true }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Palette, "Settings", tint = theme.fg) }
             }
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(theme.bg.copy(alpha = 0.96f))

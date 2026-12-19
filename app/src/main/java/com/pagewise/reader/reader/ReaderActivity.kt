@@ -5,6 +5,10 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -43,7 +47,12 @@ class ReaderActivity : ComponentActivity() {
         applyWindowPrefs()
         setContent {
             PagewiseTheme {
-                if (b.fmt == "epub") EpubReader(this, b) else PdfReader(this, b)
+                if (b.fmt == "epub") TextReader(this, b)
+                else {
+                    var original by remember { mutableStateOf(Graph.prefs.pdfOriginal) }
+                    if (original) PdfReader(this, b, onReflow = { Graph.prefs.pdfOriginal = false; original = false })
+                    else TextReader(this, b, onOriginal = { original = true })
+                }
             }
         }
     }

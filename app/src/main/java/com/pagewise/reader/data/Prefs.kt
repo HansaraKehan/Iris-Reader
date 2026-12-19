@@ -39,8 +39,12 @@ class Prefs(ctx: Context) {
 
     private fun <T : Any> p(key: String, def: T) = P(key, def)
 
+    // App look
+    var accent: String by p("accent", "teal")         // see ACCENTS in ui/Theme.kt
+    var themeMode: String by p("themeMode", "system") // system | light | dark
+
     // Reading
-    var theme: String by p("theme", "light")          // light sepia dark oled amber night charcoal
+    var theme: String by p("theme", "auto")           // auto light sepia dark oled amber night charcoal
     var font: String by p("font", "serif")            // serif sans mono system
     var fontSize: Int by p("fontSize", 100)           // percent
     var lineHeight: Float by p("lineHeight", 1.5f)
@@ -52,6 +56,12 @@ class Prefs(ctx: Context) {
     var keepScreenOn: Boolean by p("keepOn", true)
     var showFooter: Boolean by p("footer", true)
     var tapZones: Boolean by p("tapZones", true)
+    var justify: Boolean by p("justify", true)
+    var pageAnim: String by p("pageAnim", "curl")     // curl slide cover fade none
+    var pageAnimMs: Int by p("pageAnimMs", 320)
+    var pinchZoom: Boolean by p("pinchZoom", true)
+    var volumeKeys: Boolean by p("volumeKeys", true)
+    var pdfOriginal: Boolean by p("pdfOriginal", false) // false = reflow text pages, true = original page images
 
     // Dictionary
     var lookupMode: String by p("lookupMode", "builtin") // builtin | external
@@ -60,6 +70,11 @@ class Prefs(ctx: Context) {
     var extAppA: String by p("extA", "")
     var extAppB: String by p("extB", "")
     var panelHeightPct: Int by p("panelPct", 42)
+    var popupWidthPct: Int by p("popupWidth", 96)
+    var popupScale: Int by p("popupScale", 100)        // percent text zoom, set by pinching the popup
+    var popupTheme: String by p("popupTheme", "reader") // reader | auto | light | dark | sepia | black
+    var popupContrast: Int by p("popupContrast", 60)   // 0..100, how far text is pushed toward black/white
+    var popupBg: String by p("popupBg", "default")      // default | white | cream | mist | graphite | black
 
     // Goals / pet / notifications
     var dailyGoalMin: Int by p("goalMin", 20)
@@ -67,6 +82,7 @@ class Prefs(ctx: Context) {
     var notifEnabled: Boolean by p("notif", false)
     var notifHours: Int by p("notifHours", 3)
     var notifCursor: Int by p("notifCursor", 0)
+    var widgetFontSp: Int by p("widgetFont", 13)
 
     fun getString(key: String, def: String = ""): String = sp.getString(key, def) ?: def
 }

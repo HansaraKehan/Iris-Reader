@@ -10,6 +10,15 @@ import android.graphics.Rect as AndroidRect
 import android.media.MediaPlayer
 import android.net.Uri
 import android.view.Gravity
+import android.view.ScaleGestureDetector
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.ZoomOut
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -130,7 +139,7 @@ class LookupController(
     private suspend fun saveWord(word: String, sentence: String, ids: List<String>, known: List<DictResult>? = null) {
         val res = known ?: ids.mapNotNull { Graph.dicts.lookup(it, word) }
         val first = res.firstOrNull { it.html != null }
-        val meaning = first?.html?.let { Graph.dicts.plain(it).take(240) } ?: ""
+        val meaning = first?.html?.let { com.pagewise.reader.dict.TextClean.meaning(it, word) } ?: ""
         withContext(Dispatchers.IO) {
             Graph.repo.recordLookup(word, meaning, first?.dictName ?: "", sentence.take(400), bookTitle)
         }
@@ -198,6 +207,32 @@ object ExternalDict {
     }
 }
 
+/** Popup colours from the user's popup settings: theme, background override and text contrast. */
+fun popupColors(readerBg: Color, readerFg: Color): Pair<Color, Color> {
+    val p = Graph.prefs
+    val dark = systemDark()
+    var bg = when (p.popupTheme) {
+        "auto" -> if (dark) Color(0xFF1F2124) else Color(0xFFFFFFFF)
+        "light" -> Color(0xFFFFFFFF)
+        "dark" -> Color(0xFF1F2124)
+        "sepia" -> Color(0xFFF4ECD8)
+        "black" -> Color(0xFF000000)
+        else -> readerBg
+    }
+    when (p.popupBg) {
+        "white" -> bg = Color(0xFFFFFFFF)
+        "cream" -> bg = Color(0xFFFFF8E7)
+        "mist" -> bg = Color(0xFFE9EEF2)
+        "graphite" -> bg = Color(0xFF2B2F36)
+        "black" -> bg = Color(0xFF000000)
+    }
+    val light = (0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue) > 0.55f
+    val extreme = if (light) Color.Black else Color.White
+    val soft = androidx.compose.ui.graphics.lerp(extreme, bg, 0.38f)
+    val fg = androidx.compose.ui.graphics.lerp(soft, extreme, (p.popupContrast / 100f).coerceIn(0f, 1f))
+    return bg to fg
+}
+
 @Composable
 fun LookupPanel(
     ctl: LookupController,
@@ -207,37 +242,44 @@ fun LookupPanel(
     modifier: Modifier = Modifier,
 ) {
     val st = ctl.state ?: return
+    val prefs = Graph.prefs
     val density = LocalDensity.current
-    val maxH = (container.height * Graph.prefs.panelHeightPct / 100f).toInt()
+    val maxH = (container.height * prefs.panelHeightPct / 100f).toInt()
     val (top, h) = placePanel(st.anchor, container, maxH, with(density) { 150.dp.roundToPx() }, with(density) { 14.dp.roundToPx() })
-    val panelBg = if (bg.red + bg.green + bg.blue > 1.5f) Color(0xFFFFFFFF) else Color(0xFF26262B)
-    val panelFg = if (panelBg == Color(0xFFFFFFFF)) Color(0xFF1B1B1B) else Color(0xFFE6E6E6)
+    val (panelBg, panelFg) = popupColors(bg, fg)
+    val widthPx = (container.width * prefs.popupWidthPct / 100f).toInt()
 
     Surface(
         modifier = modifier
-            .offset { IntOffset(0, top) }
-            .padding(horizontal = 8.dp)
-            .fillMaxWidth()
+            .offset { IntOffset((container.width - widthPx) / 2, top) }
+            .width(with(density) { widthPx.toDp() })
             .height(with(density) { h.toDp() }),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = panelBg,
         shadowElevation = 14.dp,
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 2.dp, top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(st.word, color = panelFg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("✕", color = panelFg, fontSize = 18.sp, modifier = Modifier.clickable { ctl.close() }.padding(10.dp))
+                Text(st.word, color = panelFg, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                IconButton(onClick = { prefs.popupScale = (prefs.popupScale - 10).coerceAtLeast(60) }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Outlined.ZoomOut, "Smaller text", tint = panelFg.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+                }
+                IconButton(onClick = { prefs.popupScale = (prefs.popupScale + 10).coerceAtMost(300) }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Outlined.ZoomIn, "Larger text", tint = panelFg.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+                }
+                IconButton(onClick = { ctl.close() }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Outlined.Close, "Close", tint = panelFg, modifier = Modifier.size(22.dp))
+                }
             }
             HorizontalDivider(color = panelFg.copy(alpha = 0.12f))
             when {
-                st.results == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(modifier = Modifier.height(28.dp)) }
+                st.results == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(modifier = Modifier.size(28.dp), color = panelFg) }
                 st.noDictionary -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                    Text("No dictionary selected.\nAdd one in Settings → Dictionaries.", color = panelFg.copy(alpha = 0.8f))
+                    Text("No dictionary selected.\nAdd one in Settings, Dictionaries.", color = panelFg.copy(alpha = 0.8f))
                 }
                 else -> Column(Modifier.fillMaxSize()) {
                     st.results.forEachIndexed { i, r ->
@@ -254,15 +296,15 @@ fun LookupPanel(
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun DictPane(res: DictResult, bg: Color, fg: Color, onWord: (String) -> Unit, modifier: Modifier, showName: Boolean) {
     Column(modifier) {
-        if (showName) Text(res.dictName, color = fg.copy(alpha = 0.6f), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+        if (showName) Text(res.dictName, color = fg.copy(alpha = 0.65f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
         if (res.html == null) {
-            Text("No entry in ${res.dictName}", color = fg.copy(alpha = 0.6f), modifier = Modifier.padding(14.dp))
+            Text("No entry in ${res.dictName}", color = fg.copy(alpha = 0.6f), modifier = Modifier.padding(16.dp))
         } else {
-            val key = res.dictId + res.html.hashCode() + bg.hashCode()
+            val key = res.dictId + res.html.hashCode() + bg.hashCode() + fg.hashCode()
             AndroidView(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 factory = { ctx ->
@@ -271,7 +313,22 @@ fun DictPane(res: DictResult, bg: Color, fg: Color, onWord: (String) -> Unit, mo
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
+                        settings.setSupportZoom(false)
+                        settings.textZoom = Graph.prefs.popupScale
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        // pinch to scale the text; the size is remembered
+                        val sgd = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                            override fun onScale(d: ScaleGestureDetector): Boolean {
+                                settings.textZoom = (settings.textZoom * d.scaleFactor).toInt().coerceIn(60, 300)
+                                return true
+                            }
+
+                            override fun onScaleEnd(d: ScaleGestureDetector) { Graph.prefs.popupScale = settings.textZoom }
+                        })
+                        setOnTouchListener { v, ev ->
+                            sgd.onTouchEvent(ev)
+                            if (sgd.isInProgress) { v.parent?.requestDisallowInterceptTouchEvent(true); true } else false
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                                 val u = req.url
@@ -300,6 +357,8 @@ fun DictPane(res: DictResult, bg: Color, fg: Color, onWord: (String) -> Unit, mo
                         val page = Graph.dicts.page(res.dictId, res.html, "transparent", fg.hex())
                         web.loadDataWithBaseURL("https://dict.local/${res.dictId}/", page, "text/html", "utf-8", null)
                     }
+                    val z = Graph.prefs.popupScale
+                    if (web.settings.textZoom != z) web.settings.textZoom = z
                 },
                 onRelease = { it.destroy() },
             )

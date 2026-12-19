@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import com.pagewise.reader.Graph
 import com.pagewise.reader.MainActivity
 import com.pagewise.reader.R
+import com.pagewise.reader.dict.TextClean
 import java.util.concurrent.TimeUnit
 
 /** Periodically shows one saved word with its meaning. Latest and most-searched words come first. */
@@ -49,10 +50,11 @@ class WordNotifyWorker(private val ctx: Context, params: WorkerParameters) : Wor
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val n = NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher_fg)
+                .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(w.word)
-                .setContentText(w.meaning)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(w.meaning + if (w.context.isNotBlank()) "\n\n“${w.context}”" else ""))
+                .setContentText(TextClean.oneLine(w.meaning, 120))
+                .setColor(com.pagewise.reader.ui.accentArgb(false))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(TextClean.meaning(w.meaning, w.word, 480) + if (w.context.isNotBlank()) "\n\n“${w.context.take(200)}”" else ""))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

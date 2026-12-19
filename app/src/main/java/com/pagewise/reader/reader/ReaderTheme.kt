@@ -9,6 +9,7 @@ import com.pagewise.reader.data.Prefs
 data class RTheme(val id: String, val label: String, val bg: Color, val fg: Color, val link: Color, val dark: Boolean)
 
 val RTHEMES = listOf(
+    RTheme("auto", "Auto", Color(0xFFFFFFFF), Color(0xFF1B1B1B), Color(0xFF1A5FB4), false),
     RTheme("light", "Light", Color(0xFFFFFFFF), Color(0xFF1B1B1B), Color(0xFF1A5FB4), false),
     RTheme("sepia", "Sepia", Color(0xFFF4ECD8), Color(0xFF5B4636), Color(0xFF8A4B14), false),
     RTheme("dark", "Dark", Color(0xFF1E1E1E), Color(0xFFD6D6D6), Color(0xFF7FB2F0), true),
@@ -18,7 +19,15 @@ val RTHEMES = listOf(
     RTheme("charcoal", "Charcoal", Color(0xFF2A2A2E), Color(0xFFC9C9C9), Color(0xFF86B6F0), true),
 )
 
-fun rtheme(id: String) = RTHEMES.firstOrNull { it.id == id } ?: RTHEMES[0]
+fun systemDark(): Boolean =
+    (com.pagewise.reader.Graph.app.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+/** Resolves "auto" to the light or dark theme following the system setting. */
+fun rtheme(id: String): RTheme {
+    val key = if (id == "auto") (if (systemDark()) "dark" else "light") else id
+    return RTHEMES.firstOrNull { it.id == key } ?: RTHEMES[1]
+}
 
 fun Color.hex() = String.format("#%06X", toArgb() and 0xFFFFFF)
 

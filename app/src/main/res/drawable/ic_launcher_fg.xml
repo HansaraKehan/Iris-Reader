@@ -1,12 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path android:fillColor="#F2C14E" android:pathData="M30,34 L52,38 L52,76 L30,72 Z" />
-    <path android:fillColor="#FFF8F1" android:pathData="M56,38 L78,34 L78,72 L56,76 Z" />
-    <path android:fillColor="#E4A93A" android:pathData="M52,38 L56,38 L56,76 L52,76 Z" />
-    <path android:fillColor="#2E4A43" android:pathData="M60,46 L74,43.5 L74,46 L60,48.5 Z" />
-    <path android:fillColor="#2E4A43" android:pathData="M60,53 L74,50.5 L74,53 L60,55.5 Z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- soft shadow under the book -->
+    <path android:fillColor="#33000000" android:pathData="M30,76 C40,74 48,75 54,79 C60,75 68,74 78,76 L78,79 C68,77 60,78 54,82 C48,78 40,77 30,79z" />
+    <!-- left page -->
+    <path android:pathData="M54,42 C47,37 38,36 29,38 L29,71 C38,69 47,70 54,75z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="29" android:startY="38" android:endX="54" android:endY="75" android:type="linear">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#FFE4DEFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- right page -->
+    <path android:pathData="M54,42 C61,37 70,36 79,38 L79,71 C70,69 61,70 54,75z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="79" android:startY="38" android:endX="54" android:endY="75" android:type="linear">
+                <item android:offset="0" android:color="#FFF4F0FF" />
+                <item android:offset="1" android:color="#FFD3C9F8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- text lines -->
+    <path android:fillColor="#FF9A8CE0" android:pathData="M34,46 C39,45 44,46 49,48 L49,50 C44,48 39,47 34,48z" />
+    <path android:fillColor="#FF9A8CE0" android:pathData="M34,53 C39,52 44,53 49,55 L49,57 C44,55 39,54 34,55z" />
+    <path android:fillColor="#FF9A8CE0" android:pathData="M59,48 C64,46 69,45 74,46 L74,48 C69,47 64,48 59,50z" />
+    <path android:fillColor="#FF9A8CE0" android:pathData="M59,55 C64,53 69,52 74,53 L74,55 C69,54 64,55 59,57z" />
+    <!-- bookmark ribbon -->
+    <path android:pathData="M62,36 L62,56 L66,52 L70,56 L70,37 C68,36.4 65,36 62,36z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="62" android:startY="36" android:endX="70" android:endY="56" android:type="linear">
+                <item android:offset="0" android:color="#FFFFD166" />
+                <item android:offset="1" android:color="#FFFF8A3D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- sparkle -->
+    <path android:fillColor="#FFFFE08A" android:pathData="M40,19 C40.6,23 42,24.4 46,25 C42,25.6 40.6,27 40,31 C39.4,27 38,25.6 34,25 C38,24.4 39.4,23 40,19z" />
+    <path android:fillColor="#CCFFFFFF" android:pathData="M72,24 C72.4,26.6 73.4,27.6 76,28 C73.4,28.4 72.4,29.4 72,32 C71.6,29.4 70.6,28.4 68,28 C70.6,27.6 71.6,26.6 72,24z" />
 </vector>

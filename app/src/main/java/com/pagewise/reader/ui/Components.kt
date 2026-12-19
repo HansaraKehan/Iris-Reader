@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -86,7 +87,7 @@ fun Cover(book: Book, modifier: Modifier = Modifier, showProgress: Boolean = tru
             LinearProgressIndicator(
                 progress = { if (book.finished) 1f else book.progress },
                 modifier = Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomCenter),
-                color = if (book.finished) Color(0xFF6FD08C) else Gold,
+                color = if (book.finished) Good else MaterialTheme.colorScheme.primary,
                 trackColor = Color.Black.copy(alpha = 0.35f),
             )
         }
@@ -144,7 +145,48 @@ fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float
     }
 }
 
-fun ringed(selected: Boolean) = if (selected) BorderStroke(3.dp, Gold) else BorderStroke(1.dp, Color.Gray.copy(alpha = 0.4f))
+@Composable
+fun ringed(selected: Boolean) =
+    if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 fun Modifier.ring(selected: Boolean, shape: androidx.compose.ui.graphics.Shape) = this.border(ringed(selected), shape)
+
+/** A round tinted icon, used as the leading mark in rows and cards. */
+@Composable
+fun IconBubble(icon: androidx.compose.ui.graphics.vector.ImageVector, size: androidx.compose.ui.unit.Dp = 40.dp, tint: Color = MaterialTheme.colorScheme.primary, bg: Color = tint.copy(alpha = 0.14f)) {
+    Box(Modifier.size(size).background(bg, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/** A compact stat: icon, big value, caption. */
+@Composable
+fun StatTile(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, label: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary) {
+    androidx.compose.material3.Surface(modifier, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            IconBubble(icon, 34.dp, tint)
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
+    }
+}
+
+/** Two or three options in a pill. */
+@Composable
+fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50)).padding(3.dp)) {
+        options.forEach { (id, label) ->
+            val on = id == selected
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(50))
+                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable { onSelect(id) }.padding(vertical = 7.dp, horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
