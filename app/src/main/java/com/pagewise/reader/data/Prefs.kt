@@ -1,0 +1,72 @@
+package com.pagewise.reader.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/** SharedPreferences wrapper whose properties are Compose state, so the UI reacts to changes. */
+class Prefs(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("pagewise", Context.MODE_PRIVATE)
+
+    private inner class P<T : Any>(val key: String, val def: T) : ReadWriteProperty<Any?, T> {
+        private val st = mutableStateOf(read())
+
+        @Suppress("UNCHECKED_CAST")
+        private fun read(): T = when (def) {
+            is String -> sp.getString(key, def) as T
+            is Int -> sp.getInt(key, def) as T
+            is Boolean -> sp.getBoolean(key, def) as T
+            is Float -> sp.getFloat(key, def) as T
+            else -> def
+        }
+
+        override fun getValue(thisRef: Any?, property: KProperty<*>): T = st.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {
+            st.value = value
+            sp.edit().apply {
+                when (value) {
+                    is String -> putString(key, value)
+                    is Int -> putInt(key, value)
+                    is Boolean -> putBoolean(key, value)
+                    is Float -> putFloat(key, value)
+                }
+            }.apply()
+        }
+    }
+
+    private fun <T : Any> p(key: String, def: T) = P(key, def)
+
+    // Reading
+    var theme: String by p("theme", "light")          // light sepia dark oled amber night charcoal
+    var font: String by p("font", "serif")            // serif sans mono system
+    var fontSize: Int by p("fontSize", 100)           // percent
+    var lineHeight: Float by p("lineHeight", 1.5f)
+    var margin: Int by p("margin", 22)                // dp side margin
+    var texture: String by p("texture", "paper")      // none paper linen parchment tex:<file>
+    var textureStrength: Float by p("texStrength", 0.5f)
+    var pagedMode: Boolean by p("paged", true)        // default: one column, page flipping
+    var brightness: Float by p("brightness", -1f)     // -1 = system
+    var keepScreenOn: Boolean by p("keepOn", true)
+    var showFooter: Boolean by p("footer", true)
+    var tapZones: Boolean by p("tapZones", true)
+
+    // Dictionary
+    var lookupMode: String by p("lookupMode", "builtin") // builtin | external
+    var dictA: String by p("dictA", "")
+    var dictB: String by p("dictB", "")
+    var extAppA: String by p("extA", "")
+    var extAppB: String by p("extB", "")
+    var panelHeightPct: Int by p("panelPct", 42)
+
+    // Goals / pet / notifications
+    var dailyGoalMin: Int by p("goalMin", 20)
+    var pet: String by p("pet", "cat")
+    var notifEnabled: Boolean by p("notif", false)
+    var notifHours: Int by p("notifHours", 3)
+    var notifCursor: Int by p("notifCursor", 0)
+
+    fun getString(key: String, def: String = ""): String = sp.getString(key, def) ?: def
+}

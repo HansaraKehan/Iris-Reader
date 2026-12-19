@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Pagewise" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/pw_window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="pw_window">#FFF8F1</color>
+    <color name="ic_bg">#2E4A43</color>
+</resources>

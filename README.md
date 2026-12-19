@@ -1,0 +1,22 @@
+# Iris Reader
+
+EPUB + PDF reader with a built-in dictionary (StarDict and MDict .mdx/.mdd + css/js), reading-streak stats with a pet, badges, word-review tab, home-screen widget and word notifications.
+
+## Build and update (zip upload)
+1. Create `.github/workflows/build.yml` in your repo (paste the contents of `build.yml`). Do this once.
+2. Upload a project zip to the repo. The zip name doesn't matter (`Iris-Reader.zip`, `Iris-Reader-1.2.0.zip`, `Iris Reader (2).zip`...), and the project can be at the top of the zip or inside any folder.
+3. The workflow unpacks it, replaces the old project files with the new ones, deletes the zip, commits that, and builds. Download `Iris-Reader-<version>-<code>.apk` from the run's Artifacts.
+
+- `.github/` is never replaced by a zip, so edit the workflow in GitHub if you want to change it.
+- Several zips at once: the most recently added is used, all are deleted.
+- If a zip has no `settings.gradle(.kts)`, nothing is changed and the zip is kept; the run fails with a message.
+- versionName: zip name (if it has a version like 1.2.0) > `version.properties`. versionCode = run number + 100, so each build installs over the previous one.
+- Every build is signed with the same bundled key (`ci/pagewise-ci.jks`). To use your own, add repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, and keep that key forever.
+- Rebuild what is already in the repo: Actions tab > Build APK > Run workflow.
+
+## Textures
+Built-in: paper, linen, parchment (generated, no image files). The workflow also tries to copy texture images from foobnix/LibreraReader at build time. Librera is GPL-3.0: if you distribute an APK containing those images, Iris Reader must be GPL-3.0 too. Delete the "Fetch Librera textures" step to avoid that.
+
+## Dictionaries
+Settings → Dictionaries → Import. Pick all files of a dictionary together (e.g. .ifo + .idx + .dict.dz, or .mdx + .mdd + .css + .js) or a .zip. Choose a first and optional second dictionary; both show together in the floating panel.
+Not supported: MDict v3, encrypted MDX.

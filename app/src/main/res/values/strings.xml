@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Iris Reader</string>
+    <string name="widget_title">Words to review</string>
+    <string name="widget_empty">Long-press a word while reading to start your list.</string>
+    <string name="widget_desc">Your most searched words with meanings</string>
+</resources>

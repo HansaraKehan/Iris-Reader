@@ -1,0 +1,5 @@
+-keep class com.tom_roush.** { *; }
+-dontwarn com.tom_roush.**
+-dontwarn com.gemalto.jp2.**
+-dontwarn org.anarres.lzo.**
+-keepclassmembers class com.pagewise.reader.reader.EpubBridge { @android.webkit.JavascriptInterface <methods>; }
