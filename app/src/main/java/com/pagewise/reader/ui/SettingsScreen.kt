@@ -203,6 +203,13 @@ private fun Note(text: String) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+/** Places to find dictionary files: name, what it offers, address. */
+private val DICT_SOURCES = listOf(
+    Triple("FreeDict", "Free bilingual dictionaries in StarDict format", "https://freedict.org/downloads/"),
+    Triple("FreeMdict forum", "Community-shared MDict (.mdx/.mdd) dictionaries", "https://forum.freemdict.com/"),
+    Triple("StarDict project", "About the StarDict format and where its dictionaries come from", "https://stardict-4.sourceforge.net/index_en.php"),
+)
+
 @Composable
 fun SettingsScreen(onAddBooks: () -> Unit, onScan: () -> Unit, onChanged: () -> Unit) {
     val p = Graph.prefs
@@ -321,6 +328,16 @@ fun SettingsScreen(onAddBooks: () -> Unit, onScan: () -> Unit, onChanged: () -> 
                         Icon(Icons.Outlined.Upload, null, Modifier.size(18.dp)); Text("  Import dictionary")
                     }
                     if (dicts.isEmpty()) Note("No dictionaries yet.")
+                    Group("Get dictionaries") {
+                        Note("These open in your browser. Download the file, then tap Import dictionary above and pick it. Zip files are fine, and the new dictionary becomes your first one.")
+                        DICT_SOURCES.forEach { (title, summary, url) ->
+                            HubRow(Icons.Outlined.Search, title, summary) {
+                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                    .onFailure { Toast.makeText(ctx, "No browser found", Toast.LENGTH_SHORT).show() }
+                            }
+                        }
+                        Note("Many dictionaries are copyrighted. Only download ones you are allowed to use.")
+                    }
                     dicts.forEach { d ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconBubble(Icons.Outlined.Translate, 36.dp)

@@ -18,6 +18,7 @@
 - Meaning window: width, text size, theme, contrast and background; scroll and pinch inside it.
 - Press-and-hold can instead show a menu: copy, share, web search, dictionary, whole sentence.
 - Newly imported dictionaries become the first dictionary automatically.
+- Settings > Dictionaries lists places to download dictionary files (FreeDict, FreeMdict forum, StarDict project).
 
 **Words to review**
 - Every looked-up word is saved with its meaning, the sentence and the book.
