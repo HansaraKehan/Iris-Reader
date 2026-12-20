@@ -102,7 +102,7 @@ object Paginator {
                     sb.append('\uFFFC')
                     sb.setSpan(ImageSpan(d, ImageSpan.ALIGN_BASELINE), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     sb.setSpan(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                } else if (sb.isNotEmpty()) sb.setLength(sb.length - 1)   // undo the separator of a skipped picture
+                } else if (sb.isNotEmpty()) sb.delete(sb.length - 1, sb.length)   // undo the separator of a skipped picture
             } else if (b.level > 0) {
                 if (start > 0) { sb.append('\n') }
                 val s2 = sb.length
