@@ -1,5 +1,43 @@
 # Iris Reader
 
+## What Iris Reader can do
+
+**Reading**
+- Reads EPUB and PDF. PDFs are reflowed into pages that fit your screen (or switch to the original pages).
+- One column, page-flipping by default. Text is laid out to fit the display, like Liseur.
+- Page-turn animations: realistic page curl (fold follows the corner you hold), slide, cover, fade, none.
+- Pinch to change the font size. Swipe the left edge up or down to change brightness, and go below the minimum by dimming.
+- Big chapter headings, chapters start on a new page, sentences that cross a page are kept whole.
+- Pictures and covers inside books. PDF headings keep their large and bold look.
+- Paper, linen and parchment page textures, reader themes, auto light and dark, justified text, tap zones, volume keys.
+
+**Dictionary**
+- Built-in dictionary for StarDict (.ifo/.idx/.dict) and MDict (.mdx/.mdd with css and js). Zip files are unpacked.
+- Press and hold a word for the meaning in a floating window that stays clear of the sentence you are reading.
+- Two dictionaries shown at once, or open other dictionary apps in a floating window.
+- Meaning window: width, text size, theme, contrast and background; scroll and pinch inside it.
+- Press-and-hold can instead show a menu: copy, share, web search, dictionary, whole sentence.
+- Newly imported dictionaries become the first dictionary automatically.
+
+**Words to review**
+- Every looked-up word is saved with its meaning, the sentence and the book.
+- Meanings shown in parts: word, pronunciation, part of speech, numbered senses, examples. Card or list view.
+- Latest and most searched first. Review card on the home screen.
+- Home-screen widget with adjustable text size and solid background; tap a word for the full entry.
+- Notifications with a word and its meaning every few hours.
+
+**Home and stats**
+- Bookshelf with the last-read book highlighted, plus reading, to-read, finished and all counts.
+- Motivation card with your streak in big type, weekly reading time, and a pet that is happy or sad depending on growth and consistency.
+- Streak grid and reading-time chart you swipe between, daily or weekly.
+- Badges for reading time, consistency and milestones (bronze, silver, gold, platinum). Locked badges show a lock; tap one to see how to earn it.
+- More stats: best streak, daily average, best day, time per book.
+
+**Your data**
+- Backup of streaks, badges, stats, words and progress: Google Drive auto-backup, a hidden file in a folder you choose, or export and import.
+- Choose your own accent colour. Light and dark follow the system. Light, small, no ads.
+
+
 EPUB + PDF reader with a built-in dictionary (StarDict and MDict .mdx/.mdd + css/js), reading-streak stats with a pet, badges, word-review tab, home-screen widget and word notifications.
 
 ## Build and update (zip upload)
