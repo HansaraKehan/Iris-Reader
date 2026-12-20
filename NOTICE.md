@@ -1,5 +1,7 @@
 # Third-party notices
 
+Iris Reader itself is under the PolyForm Noncommercial License 1.0.0 (see LICENSE). The projects below keep their own licences.
+
 ## Liseur (MIT)
 The page-curl geometry in `PageFx.kt` (a sheet bent around a cylinder along a fold that leans towards the held corner)
 is adapted from the Liseur reader, https://github.com/chmouel/liseur
