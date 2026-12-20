@@ -8,6 +8,7 @@ name: Build APK
 #   - Zip name does not matter. If it contains a version like 1.2.0 it becomes the app's versionName,
 #     otherwise version.properties inside the zip is used.
 #   - If several zips are uploaded at once, the most recently added one wins; all zips are deleted.
+#   - LICENSE and NOTICE.md in the repo root are never replaced or deleted by a zip.
 #   - This file (.github/) is never replaced by a zip. Edit it here if you want to change it.
 #   - Run manually from the Actions tab to rebuild what is already in the repo.
 
@@ -77,7 +78,7 @@ jobs:
           echo "Project root inside zip: ${ROOT#$TMP}"
 
           # Replace everything except git data and this workflow.
-          rsync -a --delete --exclude='.git/' --exclude='.github/' --exclude='__MACOSX/' --exclude='.DS_Store' "$ROOT"/ ./
+          rsync -a --delete --exclude='.git/' --exclude='.github/' --exclude='/LICENSE' --exclude='/NOTICE.md' --exclude='__MACOSX/' --exclude='.DS_Store' "$ROOT"/ ./
           for z in "${ZIPS[@]}"; do rm -f -- "$z"; done
 
           git config user.name  "github-actions[bot]"
