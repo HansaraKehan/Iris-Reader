@@ -37,14 +37,23 @@ object Library {
 
         var title = name.substringBeforeLast('.')
         var author = ""
-        var cover = ""
         val coverFile = File(File(ctx.filesDir, "covers").apply { mkdirs() }, "$id.jpg")
+        if (ext == "epub") runCatching { EpubBook(dest).use { e -> if (e.title.isNotBlank()) title = e.title; author = e.author } }
+        val cover = makeCover(dest, ext, coverFile)
+        val b = Book(id, dest.path, title, author, ext, cover, 0f, "", System.currentTimeMillis(), 0, false, 0)
+        repo.insertBook(b)
+        runCatching { repo.applyAllStates() }
+        repo.book(id) ?: b
+    }
+
+    /** Writes a cover thumbnail for the book and returns its path, or "" when none can be made. */
+    fun makeCover(dest: File, ext: String, coverFile: File): String {
+        var cover = ""
         runCatching {
             if (ext == "epub") {
                 EpubBook(dest).use { e ->
-                    if (e.title.isNotBlank()) title = e.title
-                    author = e.author
-                    e.coverPath?.let { cp -> e.read(cp) }?.let { bytes ->
+                    val bytes = e.coverPath?.let { cp -> e.read(cp) } ?: e.firstImage()?.let { e.read(it) }
+                    if (bytes != null) {
                         val o = BitmapFactory.Options().apply { inSampleSize = 2 }
                         val bm = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
                         if (bm != null) { save(scale(bm, 420), coverFile); cover = coverFile.path }
@@ -65,10 +74,19 @@ object Library {
                 }
             }
         }
-        val b = Book(id, dest.path, title, author, ext, cover, 0f, "", System.currentTimeMillis(), 0, false, 0)
-        repo.insertBook(b)
-        runCatching { repo.applyAllStates() }
-        repo.book(id) ?: b
+        return cover
+    }
+
+    /** Books added before covers worked, or whose cover file went missing, get another try. */
+    fun refreshCovers(ctx: Context, repo: Repo) {
+        for (b in repo.books()) {
+            if (b.cover.isNotBlank() && File(b.cover).exists()) continue
+            val f = File(b.path)
+            if (!f.exists()) continue
+            val cf = File(File(ctx.filesDir, "covers").apply { mkdirs() }, "${b.id}.jpg")
+            val c = makeCover(f, b.fmt, cf)
+            if (c.isNotBlank()) repo.setCover(b.id, c)
+        }
     }
 
     private fun scale(b: Bitmap, w: Int): Bitmap {

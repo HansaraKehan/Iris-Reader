@@ -40,55 +40,154 @@ object PageFx {
                 page(c, other)
                 c.restore()
             }
-            "curl" -> if (dir > 0) curl(c, W, H, t, cur, other, x0, y0, fy, density, backTint, page) else cover(c, W, H, t, dir, cur, other, sw, page)
+            "curl" -> curl(c, W, H, t, dir, cur, x0, y0, fy, density, backTint or (0xFF shl 24), page)
             else -> cover(c, W, H, t, dir, cur, other, sw, page)
         }
     }
 
-    /**
-     * Page curl that follows the finger. The corner being held is the one nearest where the finger went down
-     * (top, middle or bottom of the right edge); the fold is the perpendicular bisector between that corner and the finger,
-     * so holding a corner gives a diagonal curl and holding the middle gives a straight fold.
-     */
-    private fun curl(c: Canvas, W: Float, H: Float, t: Float, cur: Int, other: Int, x0: Float, y0: Float, fy: Float, density: Float, backTint: Int, page: (Canvas, Int) -> Unit) {
-        val hc = when { y0 < H * 0.33f -> 0f; y0 > H * 0.67f -> H; else -> H / 2f }
-        val cx = W; val cy = hc
-        val fx = x0 - t * (x0 + W)
-        var fyy = if (hc == H / 2f) H / 2f + (fy - y0) * 0.25f else fy
-        fyy += (hc - fyy) * t * t
-        fyy = fyy.coerceIn(0f, H)
-        val dx = fx - cx; val dy = fyy - cy
-        val len = kotlin.math.hypot(dx, dy)
-        if (len < 2f) { page(c, cur); return }
-        val nx = dx / len; val ny = dy / len
-        val mx = (cx + fx) / 2f; val my = (cy + fyy) / 2f
-        val px = -ny; val py = nx
-        val big = 4f * (W + H)
-        fun half(sign: Float) = android.graphics.Path().apply {
-            moveTo(mx + px * big, my + py * big); lineTo(mx - px * big, my - py * big)
-            lineTo(mx - px * big + sign * nx * big, my - py * big + sign * ny * big)
-            lineTo(mx + px * big + sign * nx * big, my + py * big + sign * ny * big); close()
+    // ------------------------------------------------------------------------------------------
+    // Page curl: the sheet is bent around a cylinder lying along the fold, like a real page lifted by a finger.
+    // The fold leans towards the corner that is held, so the top, middle and bottom of the edge curl differently.
+    // The roll geometry follows the approach used by the Liseur reader (MIT licence, github.com/chmouel/liseur).
+    // ------------------------------------------------------------------------------------------
+    private const val COLS = 56
+    private const val ROWS = 28
+    private val vx = FloatArray((COLS + 1) * (ROWS + 1) * 2)
+    private val cFront = IntArray((COLS + 1) * (ROWS + 1))
+    private val cBack = IntArray((COLS + 1) * (ROWS + 1))
+    private val cPaper = IntArray((COLS + 1) * (ROWS + 1))
+    private val cLight = IntArray((COLS + 1) * (ROWS + 1))
+    private val meshPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPath = android.graphics.Path()
+    private val tile: android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+
+    private const val CREASE = 0.45f
+    private const val BACK_SHADE = 0.78f
+    private const val PAPER_ALPHA = 0.92f
+    private const val GRAB_TILT = (12.0 * Math.PI / 180.0).toFloat()
+    private const val DRAG_TILT = (25.0 * Math.PI / 180.0).toFloat()
+    private const val MAX_TILT = (28.0 * Math.PI / 180.0).toFloat()
+    private const val PI_F = Math.PI.toFloat()
+
+    fun radiusPx(density: Float) = 40f * density
+
+    fun tilt(grabY: Float, dy: Float, h: Float): Float {
+        if (h <= 0f) return 0f
+        return (((grabY / h - 0.5f) * 2f * GRAB_TILT) + (dy / h) * DRAG_TILT).coerceIn(-MAX_TILT, MAX_TILT)
+    }
+
+    /** Travel at which the whole page has left the screen. */
+    fun clearTravel(w: Float, h: Float, grabY: Float, tilt: Float, r: Float): Float {
+        val cosP = kotlin.math.cos(tilt); val tanP = kotlin.math.tan(tilt)
+        val overhang = max(grabY * tanP, (grabY - h) * tanP)
+        val distance = (w + overhang) * cosP + 2f * r
+        return cosP * (2f * distance - PI_F * r) + 1f
+    }
+
+    /** Travel of the page edge when the fold has moved [ed] pixels in from the edge. */
+    fun travelForFold(ed: Float, r: Float): Float {
+        if (ed <= 0f) return 0f
+        return if (ed >= PI_F * r) 2f * ed - PI_F * r else ed - r * kotlin.math.sin(ed / r)
+    }
+
+    private fun edgeDistance(travel: Float, r: Float): Float {
+        if (travel <= 0f) return 0f
+        val half = PI_F * r
+        if (travel >= half) return (half + travel) / 2f
+        var lo = 0f; var hi = half
+        repeat(22) { val mid = (lo + hi) / 2f; if (mid - r * kotlin.math.sin(mid / r) < travel) lo = mid else hi = mid }
+        return (lo + hi) / 2f
+    }
+
+    private fun tinted(base: Int, alpha: Float, b: Float): Int {
+        val a = (alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+        val k = b.coerceIn(0f, 1f)
+        return (a shl 24) or ((((base shr 16) and 255) * k + 0.5f).toInt() shl 16) or ((((base shr 8) and 255) * k + 0.5f).toInt() shl 8) or (((base and 255) * k + 0.5f).toInt())
+    }
+
+    private var snapOwner: Any? = null
+    private val snaps = HashMap<Int, android.graphics.Bitmap>()
+    private fun snapshot(idx: Int, w: Int, h: Int, page: (Canvas, Int) -> Unit): android.graphics.Bitmap {
+        if (snapOwner !== page) { snaps.clear(); snapOwner = page }
+        if (snaps.size > 3) snaps.keys.firstOrNull { it != idx }?.let { snaps.remove(it) }
+        snaps[idx]?.let { if (it.width == w && it.height == h) return it }
+        val bm = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        page(Canvas(bm), idx)
+        snaps[idx] = bm
+        return bm
+    }
+
+    private fun curl(c: Canvas, W: Float, H: Float, t: Float, dir: Int, cur: Int, x0: Float, y0: Float, fy: Float, density: Float, paperColor: Int, page: (Canvas, Int) -> Unit) {
+        val r0 = radiusPx(density)
+        val grabY = y0.coerceIn(0f, H)
+        val tl = tilt(grabY, fy - y0, H)
+        val clear = clearTravel(W, H, grabY, tl, r0)
+        val top = if (dir > 0) cur else cur - 1
+        val under = if (dir > 0) cur + 1 else cur
+        val travel = (if (dir > 0) t else 1f - t) * clear
+        page(c, under)
+        if (travel <= 0.5f) { c.drawBitmap(snapshot(top, W.toInt(), H.toInt(), page), 0f, 0f, null); return }
+        if (travel >= clear - 1f) return
+        val bm = snapshot(top, W.toInt(), H.toInt(), page)
+
+        val progress = (travel / W).coerceIn(0f, 1f)
+        val r = r0 * (1f + 1.2f * kotlin.math.sin(PI_F * progress))
+        val ramp = min(1f, travel / (0.25f * W))
+        val phi = tl * ramp
+        val cosP = kotlin.math.cos(phi); val sinP = kotlin.math.sin(phi)
+        val ed = edgeDistance(travel / cosP, r)
+        val foldU = W - ed / cosP
+        val half = PI_F * r
+        val quarter = half / 2f
+        val edgeTheta = ed / r
+        val lift = min(1f, edgeTheta / (PI_F / 2f))
+        val silhouette = r * kotlin.math.sin(min(edgeTheta, PI_F / 2f))
+
+        var i = 0
+        for (row in 0..ROWS) {
+            val y = H * row / ROWS
+            for (col in 0..COLS) {
+                val u = W * col / COLS
+                val d = (u - foldU) * cosP + (y - grabY) * sinP
+                var u2 = u; var y2 = y; var theta = 0f
+                if (d > 0f) {
+                    theta = d / r
+                    val shift = if (theta < PI_F) r * kotlin.math.sin(theta) - d else half - 2f * d
+                    u2 = u + cosP * shift; y2 = y + sinP * shift
+                    y2 += (y2 - grabY) * (r * (1f - kotlin.math.cos(min(theta, PI_F)))) / (W * 5f)
+                }
+                vx[i * 2] = u2; vx[i * 2 + 1] = y2
+                val onFront = d <= quarter
+                cFront[i] = if (onFront) tinted(Color.WHITE, 1f, 1f - CREASE * (1f - kotlin.math.cos(theta))) else 0
+                cBack[i] = if (onFront) 0 else Color.WHITE
+                cPaper[i] = if (onFront) 0 else {
+                    val over = min(1f, (theta - PI_F / 2f) / (PI_F / 2f))
+                    tinted(paperColor, PAPER_ALPHA, BACK_SHADE + (1f - BACK_SHADE) * over)
+                }
+                val ridge = kotlin.math.sin(theta.coerceIn(0f, PI_F))
+                cLight[i] = tinted(Color.WHITE, 0.12f * ridge * ridge, 1f)
+                i++
+            }
         }
-        val sw = 26f * density
-        page(c, other)
-        // shadow on the page underneath, next to the fold
-        c.save(); c.clipPath(half(-1f))
-        paint.shader = LinearGradient(mx, my, mx - nx * sw * 1.6f, my - ny * sw * 1.6f, Color.argb(110, 0, 0, 0), 0, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, W, H, paint); paint.shader = null; c.restore()
-        // the part of the page that has not been lifted
-        c.save(); c.clipPath(half(1f)); page(c, cur); c.restore()
-        // the lifted part, mirrored across the fold, showing the paper back
-        val a = 1f - 2f * nx * nx; val b = -2f * nx * ny; val d = 1f - 2f * ny * ny
-        val mn = mx * nx + my * ny
-        val m = android.graphics.Matrix()
-        m.setValues(floatArrayOf(a, b, 2f * mn * nx, b, d, 2f * mn * ny, 0f, 0f, 1f))
-        c.save(); c.clipPath(half(1f)); c.clipRect(0f, 0f, W, H)
-        c.concat(m)
-        page(c, cur)
-        paint.color = backTint; c.drawRect(0f, 0f, W, H, paint)
-        paint.shader = LinearGradient(mx, my, mx - nx * sw * 2.2f, my - ny * sw * 2.2f, Color.argb(95, 0, 0, 0), 0, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, W, H, paint); paint.shader = null
-        c.restore()
+        // soft shadow cast on the page underneath
+        val nx = cosP; val ny = sinP
+        val reach = silhouette + r * 0.6f
+        if (lift > 0f && reach > 0f) {
+            val sx = foldU + nx * silhouette; val sy = grabY + ny * silhouette
+            val diag = W + H
+            val tx = -ny; val ty = nx
+            shadowPath.rewind()
+            shadowPath.moveTo(sx + tx * diag, sy + ty * diag); shadowPath.lineTo(sx - tx * diag, sy - ty * diag)
+            shadowPath.lineTo(sx - tx * diag + nx * reach, sy - ty * diag + ny * reach)
+            shadowPath.lineTo(sx + tx * diag + nx * reach, sy + ty * diag + ny * reach); shadowPath.close()
+            shadowPaint.shader = LinearGradient(sx, sy, sx + nx * reach, sy + ny * reach, Color.argb((0.30f * lift * 255).toInt(), 0, 0, 0), 0, Shader.TileMode.CLAMP)
+            c.drawPath(shadowPath, shadowPaint); shadowPaint.shader = null
+        }
+        c.drawBitmapMesh(bm, COLS, ROWS, vx, 0, cFront, 0, meshPaint)
+        c.drawBitmapMesh(bm, COLS, ROWS, vx, 0, cBack, 0, meshPaint)
+        c.drawBitmapMesh(tile, COLS, ROWS, vx, 0, cPaper, 0, meshPaint)
+        c.drawBitmapMesh(tile, COLS, ROWS, vx, 0, cLight, 0, meshPaint)
     }
 
     private fun cover(c: Canvas, W: Float, H: Float, t: Float, dir: Int, cur: Int, other: Int, sw: Float, page: (Canvas, Int) -> Unit) {

@@ -56,11 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pagewise.reader.data.Stats
 
-enum class Tier(val label: String, val light: Color, val base: Color, val dark: Color) {
-    BRONZE("Bronze", Color(0xFFF0B27A), Color(0xFFCD7F32), Color(0xFF8A4F1B)),
-    SILVER("Silver", Color(0xFFF4F6F8), Color(0xFFB8C0C9), Color(0xFF7C8793)),
-    GOLD("Gold", Color(0xFFFFE08A), Color(0xFFF2B72E), Color(0xFFB07A00)),
-    PLATINUM("Platinum", Color(0xFFE3F6FF), Color(0xFF7FD3F0), Color(0xFF3A8FB0)),
+enum class Tier(val label: String, val light: Color, val base: Color, val dark: Color, val face1: Color, val face2: Color) {
+    BRONZE("Bronze", Color(0xFFF6C99B), Color(0xFFD08A52), Color(0xFF7A4420), Color(0xFF3E2316), Color(0xFF7A4A2C)),
+    SILVER("Silver", Color(0xFFF7F9FC), Color(0xFFBCC6D3), Color(0xFF6C788B), Color(0xFF232C3A), Color(0xFF4F5F78)),
+    GOLD("Gold", Color(0xFFFFF1B8), Color(0xFFF3C24F), Color(0xFFA9740F), Color(0xFF2B1E08), Color(0xFF6A4A10)),
+    PLATINUM("Platinum", Color(0xFFF3EEFF), Color(0xFFB9A8FF), Color(0xFF5E45D0), Color(0xFF1A1347), Color(0xFF4632B0)),
 }
 
 data class Badge(val icon: ImageVector, val name: String, val desc: String, val progress: Float, val group: String, val tier: Tier) {
@@ -94,7 +94,29 @@ fun badgesFor(s: Stats): List<Badge> {
     return time + cons + more
 }
 
-/** A medal drawn with gradients so it looks like a raised coin, with the badge icon stamped on it. */
+private fun shapePath(group: String, cx: Float, cy: Float, r: Float): androidx.compose.ui.graphics.Path {
+    val p = androidx.compose.ui.graphics.Path()
+    val n = 180
+    for (i in 0..n) {
+        val th = (i.toFloat() / n) * 2f * Math.PI.toFloat() - Math.PI.toFloat() / 2f
+        val k = when (group) {
+            "Consistency" -> {                       // rounded hexagon
+                val sector = Math.PI.toFloat() / 3f
+                val a = ((th + Math.PI.toFloat() / 2f) % sector) - sector / 2f
+                (Math.cos((sector / 2f).toDouble()) / Math.cos(a.toDouble())).toFloat() * 1.02f
+            }
+            "Milestones" -> 0.9f + 0.1f * Math.abs(Math.cos(th * 8.0)).toFloat()     // sixteen-point burst
+            else -> 0.955f + 0.045f * Math.cos(th * 14.0).toFloat()                   // scalloped coin
+        }
+        val x = cx + r * k * Math.cos(th.toDouble()).toFloat()
+        val y = cy + r * k * Math.sin(th.toDouble()).toFloat()
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    return p
+}
+
+/** A metal medal: sweep-lit rim, deep coloured face, gloss and a stamped icon. Shape depends on the badge group. */
 @Composable
 fun Medal(b: Badge, size: androidx.compose.ui.unit.Dp = 64.dp) {
     val locked = !b.earned
@@ -102,35 +124,42 @@ fun Medal(b: Badge, size: androidx.compose.ui.unit.Dp = 64.dp) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val c = Offset(this.size.width / 2, this.size.height / 2)
-            val r = this.size.minDimension / 2 * 0.94f
-            val rimA = if (locked) Color(0xFFB9BDC4) else t.light
-            val rimB = if (locked) Color(0xFF8A9099) else t.dark
-            // soft drop shadow
-            drawCircle(Color.Black.copy(alpha = 0.18f), r, c + Offset(0f, r * 0.08f))
-            // rim
-            drawCircle(Brush.linearGradient(listOf(rimA, rimB), Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r)), r, c)
-            // face
-            val fl = if (locked) Color(0xFFE3E5E9) else t.light
-            val fb = if (locked) Color(0xFFC9CCD2) else t.base
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(fl, fb, if (locked) Color(0xFFA9ADB5) else t.dark),
-                    Offset(c.x - r * 0.35f, c.y - r * 0.4f), r * 1.5f,
-                ), r * 0.78f, c,
-            )
-            // inner ring + gloss
-            drawCircle(Color.White.copy(alpha = 0.35f), r * 0.78f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.04f))
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), Offset(c.x - r * 0.3f, c.y - r * 0.5f), r * 0.55f), r * 0.78f, c)
+            val r = this.size.minDimension / 2 * 0.9f
+            val rimColors = if (locked) listOf(Color(0xFFD5D9DF), Color(0xFF8D939D), Color(0xFFC3C8CF), Color(0xFF7C828C), Color(0xFFD5D9DF))
+            else listOf(t.light, t.base, t.dark, t.base, t.light, t.base, t.dark, t.light)
+            if (!locked) drawCircle(Brush.radialGradient(listOf(t.base.copy(alpha = 0.38f), Color.Transparent), c, r * 1.12f), r * 1.12f, c)
+            val shape = shapePath(b.group, c.x, c.y, r)
+            // shadow
+            drawPath(shapePath(b.group, c.x, c.y + r * 0.05f, r), Color.Black.copy(alpha = 0.28f))
+            drawPath(shape, Brush.sweepGradient(rimColors, c))
+            // bevel: a darker band just inside the rim
+            drawPath(shapePath(b.group, c.x, c.y, r * 0.88f), Brush.linearGradient(listOf(if (locked) Color(0xFF6F757F) else t.dark, if (locked) Color(0xFFB4B9C1) else t.light), Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r)))
+            val fr = r * 0.74f
+            val f1 = if (locked) Color(0xFF2A2E35) else t.face1
+            val f2 = if (locked) Color(0xFF454B55) else t.face2
+            drawCircle(Brush.radialGradient(listOf(f2, f1), Offset(c.x - fr * 0.3f, c.y - fr * 0.4f), fr * 1.5f), fr, c)
+            val ring = if (locked) Color.White.copy(alpha = 0.18f) else t.light.copy(alpha = 0.7f)
+            drawCircle(ring, fr * 0.93f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.025f))
+            drawCircle(ring.copy(alpha = ring.alpha * 0.4f), fr * 0.8f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.015f))
+            // gloss
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (locked) 0.12f else 0.32f), Color.Transparent), Offset(c.x - fr * 0.35f, c.y - fr * 0.6f), fr * 0.9f), fr, c)
+            // sparkle on the two top tiers
+            if (!locked && (t == Tier.GOLD || t == Tier.PLATINUM)) {
+                val sp = Offset(c.x + r * 0.62f, c.y - r * 0.66f); val q = r * 0.2f
+                val star = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(sp.x, sp.y - q); quadraticBezierTo(sp.x, sp.y, sp.x + q, sp.y); quadraticBezierTo(sp.x, sp.y, sp.x, sp.y + q)
+                    quadraticBezierTo(sp.x, sp.y, sp.x - q, sp.y); quadraticBezierTo(sp.x, sp.y, sp.x, sp.y - q); close()
+                }
+                drawPath(star, Color.White.copy(alpha = 0.95f))
+            }
         }
-        Icon(
-            b.icon, null,
-            tint = if (locked) Color(0xFF6E737C).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.97f),
-            modifier = Modifier.size(size * 0.4f),
-        )
+        val isz = size * 0.38f
+        if (!locked) Icon(b.icon, null, tint = Color.Black.copy(alpha = 0.35f), modifier = Modifier.size(isz).padding(top = 2.dp))
+        Icon(b.icon, null, tint = if (locked) Color.White.copy(alpha = 0.38f) else t.light, modifier = Modifier.size(isz))
         if (locked) Box(
-            Modifier.align(Alignment.BottomEnd).size(size * 0.34f).background(Color(0xFF4B505A), CircleShape),
+            Modifier.align(Alignment.BottomEnd).size(size * 0.3f).background(Color(0xFF3B4049), CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.Lock, "Locked", tint = Color.White, modifier = Modifier.size(size * 0.2f)) }
+        ) { Icon(Icons.Outlined.Lock, "Locked", tint = Color.White, modifier = Modifier.size(size * 0.17f)) }
     }
 }
 

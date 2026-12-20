@@ -205,10 +205,17 @@ class DictManager(private val ctx: Context) {
         val js = dir.listFiles()?.filter { it.name.endsWith(".js", true) }?.joinToString("") {
             "<script src=\"${Uri.encode(it.name)}\"></script>"
         } ?: ""
+        fun inv(h: String) = runCatching { String.format("#%06X", 0xFFFFFF - h.removePrefix("#").toInt(16)) }.getOrDefault("#000000")
+        // Dark: the page is drawn light and inverted as a whole, so its own colours stay readable. The body colour is the exact
+        // inverse of the wanted background, so after inversion it matches the window precisely.
+        val themeCss = if (dark)
+            "html{background:$bg !important;min-height:100%}body{margin:0;padding:10px 12px;min-height:100vh;box-sizing:border-box;background:${inv(bg)} !important;color:${inv(fg)};filter:invert(1) hue-rotate(180deg);font:16px/1.45 sans-serif;word-wrap:break-word}img,video,svg,canvas{filter:invert(1) hue-rotate(180deg)}body>*,body>*>*{background:transparent !important}"
+        else
+            "html,body{background:$bg !important}body{margin:0;padding:10px 12px;color:$fg;font:16px/1.45 sans-serif;word-wrap:break-word}body>*,body>*>*{background:transparent !important}"
         val extra = if (d is MdxDict && css.isEmpty()) "<link rel=\"stylesheet\" href=\"style.css\" onerror=\"this.remove()\">" else ""
         return """<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{background:$bg !important}body{margin:0;padding:10px 12px;color:$fg;font:16px/1.45 sans-serif;word-wrap:break-word}${if (dark) "html{background:#fff !important;filter:invert(.92) hue-rotate(180deg)}body{background:transparent !important;color:#111}img,video,svg{filter:invert(1) hue-rotate(180deg)}" else "body>div,body>section,body>article{background:transparent !important}"}
+<style>$themeCss
 a{color:#4a90d9}img{max-width:100%}.pw-ph{opacity:.7;margin-bottom:4px}hr.pw-sep{border:0;border-top:1px solid rgba(128,128,128,.4);margin:10px 0}</style>
 $css$extra$js</head><body>$body</body></html>"""
     }

@@ -102,6 +102,9 @@ class Repo(ctx: Context) {
     }
 
     @Synchronized
+    fun setCover(id: String, path: String) { db.execSQL("UPDATE books SET cover=? WHERE id=?", arrayOf<Any>(path, id)) }
+
+    @Synchronized
     fun deleteBook(id: String) {
         db.delete("books", "id=?", arrayOf(id))
     }

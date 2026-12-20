@@ -15,7 +15,7 @@ EPUB + PDF reader with a built-in dictionary (StarDict and MDict .mdx/.mdd + css
 - Rebuild what is already in the repo: Actions tab > Build APK > Run workflow.
 
 ## Textures
-Built-in: paper, linen, parchment (generated, no image files). The workflow also tries to copy texture images from foobnix/LibreraReader at build time. Librera is GPL-3.0: if you distribute an APK containing those images, Iris Reader must be GPL-3.0 too. Delete the "Fetch Librera textures" step to avoid that.
+Built-in: paper, linen, parchment (generated, no image files). You can also add your own texture images from Settings.
 
 ## Dictionaries
 Settings → Dictionaries → Import. Pick all files of a dictionary together (e.g. .ifo + .idx + .dict.dz, or .mdx + .mdd + .css + .js) or a .zip. Choose a first and optional second dictionary; both show together in the floating panel.
@@ -39,3 +39,7 @@ Not supported: MDict v3, encrypted MDX.
 - Words: meanings split into word, pronunciation, part of speech, numbered senses and examples, never truncated; Home has a "Words to review" card. Widget and notification taps open the full entry.
 - Badges: locked badges show their dimmed icon with a lock; tap any badge for details.
 - Backup (Settings > Backup and restore): Google Drive auto backup, a hidden file in a folder you pick, and manual export/import.
+
+- Page turning now bends the page around a roll like Liseur's reader; the fold leans towards the corner you hold.
+- PDF reflow: headings keep their big/bold look, running headers and page numbers are dropped, and pictures (including the cover) are carried over.
+- Badges redrawn as metal medals (bronze, silver, gold, platinum) in three shapes.

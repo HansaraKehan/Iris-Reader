@@ -117,7 +117,7 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
     val imageLoader: (String) -> android.graphics.Bitmap? = { path ->
         synchronized(imgCache) {
             imgCache[path] ?: runCatching {
-                val bytes = epubHolder[0]?.read(path) ?: return@runCatching null
+                val bytes = (if (path.startsWith("/")) java.io.File(path).readBytes() else epubHolder[0]?.read(path)) ?: return@runCatching null
                 val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
                 var ss = 1
@@ -189,12 +189,16 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
     val curlY = remember { mutableFloatStateOf(0f) }
     var sel by remember { mutableStateOf<SelMenu?>(null) }
 
+    // One slider position s in 0..1: the top 80% is normal brightness, the bottom 20% dims the screen further.
     fun adjustBrightness(delta: Float) {
-        var l = if (prefs.dim > 0f) -prefs.dim
-        else if (prefs.brightness < 0f) runCatching { android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f)
-        else prefs.brightness
-        l = (l + delta).coerceIn(-0.85f, 1f)
-        if (l >= 0.02f) { prefs.brightness = l; prefs.dim = 0f } else { prefs.brightness = 0.01f; prefs.dim = (0.02f - l).coerceAtMost(0.85f) }
+        val s0 = if (prefs.dim > 0f) 0.2f - prefs.dim / 0.85f * 0.2f
+        else {
+            val b = if (prefs.brightness < 0f) runCatching { android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f) else prefs.brightness
+            0.2f + ((b - 0.02f) / 0.98f).coerceIn(0f, 1f) * 0.8f
+        }
+        val s = (s0 + delta).coerceIn(0f, 1f)
+        if (s >= 0.2f) { prefs.brightness = 0.02f + (s - 0.2f) / 0.8f * 0.98f; prefs.dim = 0f }
+        else { prefs.brightness = 0.01f; prefs.dim = (0.2f - s) / 0.2f * 0.85f }
         act.applyWindowPrefs()
         bhud = if (prefs.dim > 0f) "Dimmed ${(prefs.dim / 0.85f * 100).toInt()}%" else "Brightness ${(prefs.brightness * 100).toInt()}%"
     }
@@ -399,14 +403,20 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
                                 val dy = ch.position.y - down.position.y
                                 if (mode == 0 && (abs(dx) > slop || abs(dy) > slop)) mode = if (abs(dy) > abs(dx)) 2 else 1
                                 if (mode == 2) {
-                                    adjustBrightness(-(ch.position.y - prevY) / size.height * 1.6f); prevY = ch.position.y
+                                    adjustBrightness(-(ch.position.y - prevY) / size.height * 1.1f); prevY = ch.position.y
                                     ch.consume(); if (!ch.pressed) break; continue
                                 }
                                 if (mode == 0) { if (!ch.pressed) break; continue }
                                 curlY.floatValue = ch.position.y
-                                var p = if (curl && dx < 0f) (down.position.x - ch.position.x) / (down.position.x + size.width) else (-dx / size.width)
+                                var p = if (curl) {
+                                    val rr = PageFx.radiusPx(dens); val ww = size.width.toFloat(); val hh = size.height.toFloat()
+                                    val tl = PageFx.tilt(down.position.y, ch.position.y - down.position.y, hh)
+                                    val clear = PageFx.clearTravel(ww, hh, down.position.y, tl, rr)
+                                    if (dx <= 0f) PageFx.travelForFold(-dx, rr) / clear
+                                    else -(1f - PageFx.travelForFold(ww + 2f * rr - dx, rr) / clear).coerceIn(0f, 1f)
+                                } else (-dx / size.width)
                                 p = p.coerceIn(-1f, 1f)
-                                val dir = if (p >= 0) 1 else -1
+                                val dir = if (dx <= 0f) 1 else -1
                                 if (pb == null || cur + dir !in 0 until pb.pageCount) p *= 0.15f
                                 pv.floatValue = if (prefs.pageAnim == "none") 0f else p
                                 ch.consume()
@@ -420,9 +430,9 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
                             } else {
                                 val vx = vt.calculateVelocity().x
                                 val p = if (prefs.pageAnim == "none") (-dx / size.width) else pv.floatValue
-                                val dir = if (p >= 0) 1 else -1
+                                val dir = if (dx <= 0f) 1 else -1
                                 val can = pb != null && cur + dir in 0 until pb.pageCount
-                                val go = can && (abs(p) > 0.28f || (abs(vx) > 1100f && (vx < 0) == (dir > 0)))
+                                val go = can && ((if (prefs.pageAnim == "curl") abs(dx) > size.width * 0.3f else abs(p) > 0.28f) || (abs(vx) > 1100f && (vx < 0) == (dir > 0)))
                                 if (go) {
                                     turning = true
                                     val from = pv.floatValue

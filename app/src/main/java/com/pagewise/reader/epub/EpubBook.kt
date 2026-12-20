@@ -28,6 +28,19 @@ class EpubBook(private val file: File) : Closeable {
         return zip.getInputStream(zip.getEntry(real)).use { it.readBytes() }
     }
 
+    /** First picture found in the opening pages; used when the package names no cover. */
+    fun firstImage(): String? {
+        val img = Regex("(?is)(?:src|xlink:href)\\s*=\\s*[\"']([^\"']+\\.(?:jpe?g|png|gif|webp))(?:\\?[^\"']*)?[\"']")
+        for (p in spine.take(3)) {
+            val html = readText(p) ?: continue
+            for (m in img.findAll(html)) {
+                val path = resolve(dirOf(p), m.groupValues[1])
+                if (read(path) != null) return path
+            }
+        }
+        return names.values.firstOrNull { it.contains("cover", true) && Regex("(?i)\\.(jpe?g|png|webp)$").containsMatchIn(it) }
+    }
+
     private fun readText(path: String) = read(path)?.toString(Charsets.UTF_8)
 
     private fun dirOf(p: String) = if (p.contains('/')) p.substringBeforeLast('/') + "/" else ""
