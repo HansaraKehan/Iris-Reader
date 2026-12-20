@@ -29,3 +29,13 @@ Not supported: MDict v3, encrypted MDX.
 - Meanings in Words, widget and notifications are cleaned from HTML. Widget has adjustable text size and a solid white/black background.
 - Meaning window: width, height, pinch text scale, theme, contrast and background options.
 - PDF files without selectable text fall back to original page images automatically.
+
+
+## This update
+- Reader: brightness by swiping up/down on the left edge (below the minimum it dims the screen), corner-aware page curl, images and covers inside books, bigger chapter headings with chapters starting on a new page, sentences that run across pages stay joined (PDF too).
+- Meaning window: follows the chosen background, can be tapped, scrolled and pinched without closing.
+- Press and hold: choose "Look up word" or "Selection menu" (copy, share, web search, dictionary, whole sentence) in Settings > Word lookup.
+- Newly imported dictionaries become the first dictionary automatically.
+- Words: meanings split into word, pronunciation, part of speech, numbered senses and examples, never truncated; Home has a "Words to review" card. Widget and notification taps open the full entry.
+- Badges: locked badges show their dimmed icon with a lock; tap any badge for details.
+- Backup (Settings > Backup and restore): Google Drive auto backup, a hidden file in a folder you pick, and manual export/import.

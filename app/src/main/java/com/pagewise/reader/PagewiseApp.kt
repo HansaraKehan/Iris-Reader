@@ -24,6 +24,7 @@ class PagewiseApp : Application() {
         Graph.repo = Repo(this)
         Graph.dicts = DictManager(this)
         PDFBoxResourceLoader.init(this)
+        Thread { runCatching { Graph.repo.pruneMissingBooks() } }.start()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(WordNotifyWorker.CHANNEL, "Word reminders", NotificationManager.IMPORTANCE_DEFAULT)
         )

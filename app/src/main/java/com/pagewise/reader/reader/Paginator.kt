@@ -10,7 +10,9 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.graphics.drawable.BitmapDrawable
 import android.text.style.AbsoluteSizeSpan
+import android.text.style.ImageSpan
 import android.text.style.AlignmentSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.StyleSpan
@@ -18,6 +20,7 @@ import android.text.style.StyleSpan
 class PageStyle(
     val widthPx: Int, val heightPx: Int, val textPx: Float, val lineMult: Float,
     val typeface: Typeface, val color: Int, val justify: Boolean,
+    val images: (String) -> android.graphics.Bitmap? = { null },
 )
 
 /** A chapter laid out once at the page width; pages are just line ranges of it. */
@@ -90,12 +93,22 @@ object Paginator {
         ch.blocks.forEachIndexed { i, b ->
             if (sb.isNotEmpty()) sb.append('\n')
             val start = sb.length
-            if (b.level > 0) {
+            if (b.image != null) {
+                val bmp = st.images(b.image)
+                if (bmp != null && bmp.width >= 48 && bmp.height >= 48) {
+                    val sc = minOf(st.widthPx.toFloat() / bmp.width, st.heightPx * 0.9f / bmp.height, 2f)
+                    val d = BitmapDrawable(null as android.content.res.Resources?, bmp)
+                    d.setBounds(0, 0, (bmp.width * sc).toInt().coerceAtLeast(1), (bmp.height * sc).toInt().coerceAtLeast(1))
+                    sb.append('\uFFFC')
+                    sb.setSpan(ImageSpan(d, ImageSpan.ALIGN_BASELINE), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                } else if (sb.isNotEmpty()) sb.setLength(sb.length - 1)   // undo the separator of a skipped picture
+            } else if (b.level > 0) {
                 if (start > 0) { sb.append('\n') }
                 val s2 = sb.length
                 sb.append(b.text)
                 val e = sb.length
-                val scale = when (b.level) { 1 -> 1.45f; 2 -> 1.25f; else -> 1.1f }
+                val scale = when (b.level) { 1 -> 1.7f; 2 -> 1.4f; else -> 1.18f }
                 sb.setSpan(AbsoluteSizeSpan((st.textPx * scale).toInt()), s2, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 sb.setSpan(StyleSpan(Typeface.BOLD), s2, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 sb.setSpan(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER), s2, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

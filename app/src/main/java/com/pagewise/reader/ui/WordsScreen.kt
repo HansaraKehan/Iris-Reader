@@ -42,25 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.pagewise.reader.data.Word
 import com.pagewise.reader.dict.TextClean
 
-/** Meaning text as it is shown: tags and entities removed, one definition per line. */
-@Composable
-private fun MeaningText(w: Word, maxLines: Int, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val clean = remember(w.meaning, w.word) { TextClean.meaning(w.meaning, w.word) }
-    if (clean.isBlank()) {
-        Text("No meaning saved yet", fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = modifier)
-        return
-    }
-    val lines = clean.lines()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(lines.first(), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = if (maxLines > 1) 2 else 1, overflow = TextOverflow.Ellipsis)
-        if (maxLines > 1 && lines.size > 1) Text(
-            lines.drop(1).joinToString("\n"), fontSize = 13.sp, color = cs.onSurfaceVariant,
-            maxLines = maxLines - 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp,
-        )
-    }
-}
-
 @Composable
 fun WordsScreen(words: List<Word>, onDelete: (Word) -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -106,23 +87,23 @@ fun WordsScreen(words: List<Word>, onDelete: (Word) -> Unit) {
             if (list) {
                 Column(Modifier.fillMaxWidth().clickable { open = if (expanded) null else w.word }.padding(vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(w.word, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Text(w.word, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = cs.primary, modifier = Modifier.weight(1f))
                         if (w.count > 1) CountPill(w.count)
                         Text("  " + ago(w.lastTs), fontSize = 11.sp, color = cs.onSurfaceVariant)
                     }
-                    MeaningText(w, if (expanded) 12 else 1, Modifier.padding(top = 2.dp))
-                    if (expanded) Detail(w, onDelete)
+                    MeaningView(w, compact = true, modifier = Modifier.padding(top = 6.dp))
+                    Detail(w, onDelete)
                 }
                 HorizontalDivider(color = cs.outlineVariant)
             } else {
-                Surface(Modifier.clickable { open = if (expanded) null else w.word }, shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer) {
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(w.word, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, color = cs.primary, modifier = Modifier.weight(1f))
+                            Text(w.word, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = cs.primary, modifier = Modifier.weight(1f))
                             if (w.count > 1) CountPill(w.count)
                         }
-                        MeaningText(w, if (expanded) 14 else 5, Modifier.padding(top = 6.dp))
-                        if (expanded || w.context.isNotBlank()) Detail(w, onDelete, expanded)
+                        MeaningView(w, modifier = Modifier.padding(top = 10.dp))
+                        Detail(w, onDelete)
                     }
                 }
             }
@@ -145,12 +126,12 @@ private fun CountPill(n: Int) {
 private fun Detail(w: Word, onDelete: (Word) -> Unit, showActions: Boolean = true) {
     val cs = MaterialTheme.colorScheme
     if (w.context.isNotBlank()) Text(
-        "“${w.context}”", fontStyle = FontStyle.Italic, fontSize = 12.sp, maxLines = if (showActions) 4 else 2, overflow = TextOverflow.Ellipsis,
-        color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
+        "“${w.context}”", fontStyle = FontStyle.Italic, fontSize = 14.sp, lineHeight = 20.sp,
+        color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp),
     )
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
         Text(
-            listOf(w.book, w.dict, ago(w.lastTs)).filter { it.isNotBlank() }.joinToString("  ·  "), fontSize = 11.sp,
+            listOf(w.book, w.dict, ago(w.lastTs)).filter { it.isNotBlank() }.joinToString("  ·  "), fontSize = 12.sp,
             color = cs.onSurfaceVariant.copy(alpha = 0.8f), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (showActions) IconButton(onClick = { onDelete(w) }) { Icon(Icons.Outlined.Delete, "Remove", Modifier.size(20.dp), tint = cs.onSurfaceVariant) }

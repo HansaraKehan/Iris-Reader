@@ -11,6 +11,8 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.view.Gravity
 import android.view.ScaleGestureDetector
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -207,6 +209,8 @@ object ExternalDict {
     }
 }
 
+fun Modifier.absorbTouches(): Modifier = this.pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent() } } }
+
 /** Popup colours from the user's popup settings: theme, background override and text contrast. */
 fun popupColors(readerBg: Color, readerFg: Color): Pair<Color, Color> {
     val p = Graph.prefs
@@ -253,7 +257,8 @@ fun LookupPanel(
         modifier = modifier
             .offset { IntOffset((container.width - widthPx) / 2, top) }
             .width(with(density) { widthPx.toDp() })
-            .height(with(density) { h.toDp() }),
+            .height(with(density) { h.toDp() })
+            .absorbTouches(),
         shape = RoundedCornerShape(20.dp),
         color = panelBg,
         shadowElevation = 14.dp,
@@ -354,7 +359,7 @@ fun DictPane(res: DictResult, bg: Color, fg: Color, onWord: (String) -> Unit, mo
                 update = { web ->
                     if (web.tag != key) {
                         web.tag = key
-                        val page = Graph.dicts.page(res.dictId, res.html, "transparent", fg.hex())
+                        val page = Graph.dicts.page(res.dictId, res.html, bg.hex(), fg.hex(), bg.luminance() < 0.5f)
                         web.loadDataWithBaseURL("https://dict.local/${res.dictId}/", page, "text/html", "utf-8", null)
                     }
                     val z = Graph.prefs.popupScale

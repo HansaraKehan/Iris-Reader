@@ -69,6 +69,11 @@ class MainActivity : ComponentActivity() {
         setContent { PagewiseTheme { Root() } }
     }
 
+    override fun onStop() {
+        super.onStop()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.pagewise.reader.data.Backup.autoSave(applicationContext) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -145,7 +150,7 @@ class MainActivity : ComponentActivity() {
             val m = Modifier.padding(pad)
             androidx.compose.foundation.layout.Box(m) {
                 when (tab) {
-                    0 -> HomeScreen(state, onOpen = ::open, onFilter = { filter = it; tab = 1 }, onAdd = addBooks)
+                    0 -> HomeScreen(state, onOpen = ::open, onFilter = { filter = it; tab = 1 }, onAdd = addBooks, onWords = { tab = 2 })
                     1 -> LibraryScreen(
                         state, filter, { filter = it }, ::open, addBooks, scan,
                         onToggleFinished = { b -> scope.launch { withContext(Dispatchers.IO) { Graph.repo.markFinished(b.id, !b.finished) }; reload() } },

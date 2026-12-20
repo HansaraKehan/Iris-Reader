@@ -67,7 +67,8 @@ object Library {
         }
         val b = Book(id, dest.path, title, author, ext, cover, 0f, "", System.currentTimeMillis(), 0, false, 0)
         repo.insertBook(b)
-        b
+        runCatching { repo.applyAllStates() }
+        repo.book(id) ?: b
     }
 
     private fun scale(b: Bitmap, w: Int): Bitmap {

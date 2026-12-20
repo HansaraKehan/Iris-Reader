@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: what Auto Backup (Google Drive) keeps. Books, dictionaries and caches are too big and are left out. -->
+<full-backup-content>
+    <include domain="database" path="pagewise.db" />
+    <include domain="sharedpref" path="pagewise.xml" />
+</full-backup-content>

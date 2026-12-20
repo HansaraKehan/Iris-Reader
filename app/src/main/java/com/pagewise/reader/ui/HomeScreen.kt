@@ -93,7 +93,7 @@ import kotlin.math.max
 import java.time.format.TextStyle as DTStyle
 
 @Composable
-fun HomeScreen(st: AppState, onOpen: (Book) -> Unit, onFilter: (Status?) -> Unit, onAdd: () -> Unit) {
+fun HomeScreen(st: AppState, onOpen: (Book) -> Unit, onFilter: (Status?) -> Unit, onAdd: () -> Unit, onWords: () -> Unit = {}) {
     val books = st.books
     val s = st.stats
     val last = books.firstOrNull { it.lastRead > 0 && !it.finished } ?: books.firstOrNull { it.lastRead > 0 }
@@ -130,6 +130,7 @@ fun HomeScreen(st: AppState, onOpen: (Book) -> Unit, onFilter: (Status?) -> Unit
             item { MotivationCard(s) }
             item { ActivityPager(s) }
             item { BadgesSection(s) }
+            if (st.words.isNotEmpty()) item { WordsReviewCard(st.words, onWords) }
             item { MoreStats(s, books) }
             item { TimeByBook(books) }
         }
@@ -532,6 +533,29 @@ private fun TimeByBook(books: List<Book>) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Home card in the style of Liseur's "Words to review", with every meaning split into its parts. */
+@Composable
+private fun WordsReviewCard(words: List<com.pagewise.reader.data.Word>, onAll: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var i by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val shown = words.take(8)
+    val w = shown[i.coerceIn(0, shown.size - 1)]
+    Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = cs.surfaceContainer) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Words to review", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                Text("See all", color = cs.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onAll).padding(4.dp))
+            }
+            Text(w.word, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, color = cs.primary)
+            MeaningView(w)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${i + 1} / ${shown.size}", fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                androidx.compose.material3.FilledTonalButton(onClick = { i = (i + 1) % shown.size }) { Text("Next word") }
             }
         }
     }

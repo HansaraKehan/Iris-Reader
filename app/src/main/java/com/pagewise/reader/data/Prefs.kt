@@ -39,6 +39,23 @@ class Prefs(ctx: Context) {
 
     private fun <T : Any> p(key: String, def: T) = P(key, def)
 
+    fun all(): Map<String, Any?> = sp.all
+    /** Writes backed-up settings to storage. They take effect the next time the app starts. */
+    fun restore(o: org.json.JSONObject) {
+        val e = sp.edit()
+        o.keys().forEach { k ->
+            if (k == "backupTree") return@forEach
+            val d = o.optJSONObject(k) ?: return@forEach
+            when (d.optString("t")) {
+                "s" -> e.putString(k, d.getString("v")); "b" -> e.putBoolean(k, d.getBoolean("v"))
+                "i" -> e.putInt(k, d.getInt("v")); "f" -> e.putFloat(k, d.getDouble("v").toFloat()); "l" -> e.putLong(k, d.getLong("v"))
+            }
+        }
+        e.apply()
+    }
+    var backupTree: String by p("backupTree", "")      // folder chosen for the hidden backup file
+    var backupTime: Long get() = sp.getLong("backupTime", 0L); set(v) { sp.edit().putLong("backupTime", v).apply() }
+
     // App look
     var accent: String by p("accent", "teal")         // see ACCENTS in ui/Theme.kt
     var themeMode: String by p("themeMode", "system") // system | light | dark
@@ -60,6 +77,8 @@ class Prefs(ctx: Context) {
     var pageAnim: String by p("pageAnim", "curl")     // curl slide cover fade none
     var pageAnimMs: Int by p("pageAnimMs", 320)
     var pinchZoom: Boolean by p("pinchZoom", true)
+    var holdAction: String by p("holdAction", "dictionary") // dictionary | menu
+    var dim: Float by p("dim", 0f)
     var volumeKeys: Boolean by p("volumeKeys", true)
     var pdfOriginal: Boolean by p("pdfOriginal", false) // false = reflow text pages, true = original page images
 

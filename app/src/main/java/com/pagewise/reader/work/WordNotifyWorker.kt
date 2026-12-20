@@ -46,15 +46,15 @@ class WordNotifyWorker(private val ctx: Context, params: WorkerParameters) : Wor
             val w = words[i]
             val open = PendingIntent.getActivity(
                 ctx, 1,
-                Intent(ctx, MainActivity::class.java).putExtra("tab", "words").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                Intent(ctx, com.pagewise.reader.ui.WordDetailActivity::class.java).putExtra("word", w.word).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val n = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(w.word)
-                .setContentText(TextClean.oneLine(w.meaning, 120))
+                .setContentText(TextClean.brief(w.meaning, w.word, 120))
                 .setColor(com.pagewise.reader.ui.accentArgb(false))
-                .setStyle(NotificationCompat.BigTextStyle().bigText(TextClean.meaning(w.meaning, w.word, 480) + if (w.context.isNotBlank()) "\n\n“${w.context.take(200)}”" else ""))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(TextClean.brief(w.meaning, w.word, 480) + if (w.context.isNotBlank()) "\n\n“${w.context.take(200)}”" else ""))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

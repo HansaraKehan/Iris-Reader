@@ -9,6 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -47,19 +52,23 @@ class ReaderActivity : ComponentActivity() {
         applyWindowPrefs()
         setContent {
             PagewiseTheme {
-                if (b.fmt == "epub") TextReader(this, b)
+              Box(Modifier.fillMaxSize()) {
+                if (b.fmt == "epub") TextReader(this@ReaderActivity, b)
                 else {
                     var original by remember { mutableStateOf(Graph.prefs.pdfOriginal) }
-                    if (original) PdfReader(this, b, onReflow = { Graph.prefs.pdfOriginal = false; original = false })
-                    else TextReader(this, b, onOriginal = { original = true })
+                    if (original) PdfReader(this@ReaderActivity, b, onReflow = { Graph.prefs.pdfOriginal = false; original = false })
+                    else TextReader(this@ReaderActivity, b, onOriginal = { original = true })
                 }
+                val dim = Graph.prefs.dim
+                if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+              }
             }
         }
     }
 
     fun applyWindowPrefs() {
         val p = Graph.prefs
-        window.attributes = window.attributes.apply { screenBrightness = if (p.brightness < 0) -1f else p.brightness.coerceIn(0.02f, 1f) }
+        window.attributes = window.attributes.apply { screenBrightness = if (p.brightness < 0) -1f else p.brightness.coerceIn(0.01f, 1f) }
         if (p.keepScreenOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -86,6 +95,7 @@ class ReaderActivity : ComponentActivity() {
         resumed = false
         ticker?.cancel()
         flushTime()
+        lifecycleScope.launch { com.pagewise.reader.data.Backup.autoSave(applicationContext) }
     }
 
     private fun flushTime() {

@@ -134,6 +134,124 @@ class Repo(ctx: Context) {
         db.execSQL("UPDATE books SET seconds=seconds+? WHERE id=?", arrayOf<Any>(sec, bookId))
     }
 
+    // ---------- backup support ----------
+    private fun ensureState() = db.execSQL(
+        "CREATE TABLE IF NOT EXISTS bstate(id TEXT PRIMARY KEY, title TEXT, progress REAL, pos TEXT, last_read INTEGER, finished INTEGER, seconds INTEGER, added INTEGER)"
+    )
+
+    /** Everything worth keeping across a reinstall, as JSON. */
+    @Synchronized
+    fun exportJson(prefs: Map<String, Any?>): org.json.JSONObject {
+        ensureState()
+        val o = org.json.JSONObject().put("app", "iris-reader").put("version", 1).put("time", System.currentTimeMillis())
+        val bs = org.json.JSONArray()
+        val seen = HashSet<String>()
+        db.rawQuery("SELECT id,title,progress,pos,last_read,finished,seconds,added FROM books", null).use {
+            while (it.moveToNext()) { seen += it.getString(0); bs.put(stateRow(it)) }
+        }
+        db.rawQuery("SELECT id,title,progress,pos,last_read,finished,seconds,added FROM bstate", null).use {
+            while (it.moveToNext()) if (it.getString(0) !in seen) bs.put(stateRow(it))
+        }
+        o.put("books", bs)
+        val da = org.json.JSONArray()
+        db.rawQuery("SELECT day,book_id,seconds FROM daily", null).use {
+            while (it.moveToNext()) da.put(org.json.JSONArray().put(it.getString(0)).put(it.getString(1)).put(it.getLong(2)))
+        }
+        o.put("daily", da)
+        val wa = org.json.JSONArray()
+        db.rawQuery("SELECT word,meaning,dict,context,book,count,first_ts,last_ts FROM words", null).use {
+            while (it.moveToNext()) wa.put(
+                org.json.JSONObject().put("word", it.getString(0)).put("meaning", it.getString(1) ?: "").put("dict", it.getString(2) ?: "")
+                    .put("context", it.getString(3) ?: "").put("book", it.getString(4) ?: "").put("count", it.getInt(5))
+                    .put("first", it.getLong(6)).put("last", it.getLong(7))
+            )
+        }
+        o.put("words", wa)
+        val pj = org.json.JSONObject()
+        prefs.forEach { (k, v) ->
+            val t = when (v) { is String -> "s"; is Boolean -> "b"; is Int -> "i"; is Float -> "f"; is Long -> "l"; else -> null }
+            if (t != null && k != "backupTree") pj.put(k, org.json.JSONObject().put("t", t).put("v", if (v is Float) v.toDouble() else v))
+        }
+        o.put("prefs", pj)
+        return o
+    }
+
+    private fun stateRow(c: android.database.Cursor) = org.json.JSONObject().put("id", c.getString(0)).put("title", c.getString(1) ?: "")
+        .put("progress", c.getDouble(2)).put("pos", c.getString(3) ?: "").put("last", c.getLong(4)).put("finished", c.getInt(5))
+        .put("seconds", c.getLong(6)).put("added", c.getLong(7))
+
+    /** Merges a backup into this database. Reading time keeps the larger value per day, words the larger count. Returns the prefs to apply. */
+    @Synchronized
+    fun importJson(o: org.json.JSONObject): org.json.JSONObject {
+        ensureState()
+        db.beginTransaction()
+        try {
+            o.optJSONArray("books")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val b = a.getJSONObject(i)
+                    val v = ContentValues().apply {
+                        put("id", b.getString("id")); put("title", b.optString("title")); put("progress", b.optDouble("progress", 0.0))
+                        put("pos", b.optString("pos")); put("last_read", b.optLong("last")); put("finished", b.optInt("finished"))
+                        put("seconds", b.optLong("seconds")); put("added", b.optLong("added"))
+                    }
+                    db.insertWithOnConflict("bstate", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
+            o.optJSONArray("daily")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val r = a.getJSONArray(i)
+                    val day = r.getString(0); val bid = r.getString(1); val sec = r.getLong(2)
+                    val n = db.compileStatement("UPDATE daily SET seconds=MAX(seconds,?) WHERE day=? AND book_id=?").apply {
+                        bindLong(1, sec); bindString(2, day); bindString(3, bid)
+                    }.executeUpdateDelete()
+                    if (n == 0) db.execSQL("INSERT INTO daily(day,book_id,seconds) VALUES(?,?,?)", arrayOf<Any>(day, bid, sec))
+                }
+            }
+            o.optJSONArray("words")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val w = a.getJSONObject(i)
+                    val word = w.getString("word"); val cnt = w.optInt("count", 1); val first = w.optLong("first"); val last = w.optLong("last")
+                    val n = db.compileStatement("UPDATE words SET count=MAX(count,?), last_ts=MAX(last_ts,?), first_ts=MIN(first_ts,?) WHERE word=?").apply {
+                        bindLong(1, cnt.toLong()); bindLong(2, last); bindLong(3, first); bindString(4, word)
+                    }.executeUpdateDelete()
+                    if (n == 0) db.execSQL(
+                        "INSERT INTO words(word,meaning,dict,context,book,count,first_ts,last_ts) VALUES(?,?,?,?,?,?,?,?)",
+                        arrayOf<Any>(word, w.optString("meaning"), w.optString("dict"), w.optString("context"), w.optString("book"), cnt, first, last),
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        applyAllStates()
+        return o.optJSONObject("prefs") ?: org.json.JSONObject()
+    }
+
+    /** Puts saved progress back on books that are in the library. */
+    @Synchronized
+    fun applyAllStates() {
+        ensureState()
+        db.execSQL(
+            "UPDATE books SET progress=(SELECT progress FROM bstate s WHERE s.id=books.id), pos=(SELECT pos FROM bstate s WHERE s.id=books.id)," +
+                " last_read=(SELECT last_read FROM bstate s WHERE s.id=books.id), finished=(SELECT finished FROM bstate s WHERE s.id=books.id)," +
+                " seconds=(SELECT seconds FROM bstate s WHERE s.id=books.id) WHERE id IN (SELECT id FROM bstate) AND last_read=0 AND progress=0"
+        )
+    }
+
+    /** After a reinstall, library rows may point at files that no longer exist. Keep their progress aside and drop the rows. */
+    @Synchronized
+    fun pruneMissingBooks() {
+        ensureState()
+        for (b in books()) {
+            if (java.io.File(b.path).exists()) continue
+            val v = ContentValues().apply {
+                put("id", b.id); put("title", b.title); put("progress", b.progress); put("pos", b.pos); put("last_read", b.lastRead)
+                put("finished", if (b.finished) 1 else 0); put("seconds", b.seconds); put("added", b.added)
+            }
+            db.insertWithOnConflict("bstate", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+            db.delete("books", "id=?", arrayOf(b.id))
+        }
+    }
+
     // ---------- words ----------
     @Synchronized
     fun recordLookup(word: String, meaning: String, dict: String, context: String, book: String) {

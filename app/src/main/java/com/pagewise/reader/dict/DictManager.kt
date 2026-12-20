@@ -196,7 +196,7 @@ class DictManager(private val ctx: Context) {
     fun resource(id: String, path: String): Pair<String, ByteArray>? = runCatching { get(id)?.resource(path) }.getOrNull()
 
     /** Wraps a dictionary's HTML in a page that uses the reader's colours; the dictionary's own css/js still apply. */
-    fun page(dictId: String, body: String, bg: String, fg: String): String {
+    fun page(dictId: String, body: String, bg: String, fg: String, dark: Boolean = false): String {
         val d = get(dictId)
         val dir = File(root, dictId)
         val css = dir.listFiles()?.filter { it.name.endsWith(".css", true) }?.joinToString("") {
@@ -208,7 +208,7 @@ class DictManager(private val ctx: Context) {
         val extra = if (d is MdxDict && css.isEmpty()) "<link rel=\"stylesheet\" href=\"style.css\" onerror=\"this.remove()\">" else ""
         return """<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{margin:0;padding:10px 12px;background:$bg;color:$fg;font:16px/1.45 sans-serif;word-wrap:break-word}
+<style>html,body{background:$bg !important}body{margin:0;padding:10px 12px;color:$fg;font:16px/1.45 sans-serif;word-wrap:break-word}${if (dark) "html{background:#fff !important;filter:invert(.92) hue-rotate(180deg)}body{background:transparent !important;color:#111}img,video,svg{filter:invert(1) hue-rotate(180deg)}" else "body>div,body>section,body>article{background:transparent !important}"}
 a{color:#4a90d9}img{max-width:100%}.pw-ph{opacity:.7;margin-bottom:4px}hr.pw-sep{border:0;border-top:1px solid rgba(128,128,128,.4);margin:10px 0}</style>
 $css$extra$js</head><body>$body</body></html>"""
     }

@@ -54,8 +54,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.material.icons.outlined.Brightness6
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -104,12 +112,28 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
     var toc by remember { mutableStateOf<List<com.pagewise.reader.epub.TocItem>>(emptyList()) }
     var extract by remember { mutableFloatStateOf(0f) }
     var failed by remember { mutableStateOf<String?>(null) }
+    val epubHolder = remember { arrayOfNulls<EpubBook>(1) }
+    val imgCache = remember { HashMap<String, android.graphics.Bitmap>() }
+    val imageLoader: (String) -> android.graphics.Bitmap? = { path ->
+        synchronized(imgCache) {
+            imgCache[path] ?: runCatching {
+                val bytes = epubHolder[0]?.read(path) ?: return@runCatching null
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+                var ss = 1
+                while (maxOf(o.outWidth, o.outHeight) / ss > 1600) ss *= 2
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = ss })
+            }.getOrNull()?.also { imgCache[path] = it }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { runCatching { epubHolder[0]?.close() } } }
     LaunchedEffect(book.id) {
         withContext(Dispatchers.IO) {
             runCatching {
                 if (book.fmt == "epub") {
                     val e = EpubBook(File(book.path))
-                    try { chapters = Reflow.epub(e); toc = e.toc.toList() } finally { e.close() }
+                    epubHolder[0] = e
+                    chapters = Reflow.epub(e); toc = e.toc.toList()
                 } else chapters = Reflow.pdf(ctx, book) { extract = it }
             }.onFailure { failed = it.message ?: "Could not read this file" }
         }
@@ -138,7 +162,7 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
         val chs = chapters ?: return@LaunchedEffect
         if (size == IntSize.Zero || key.w < 100 || key.h < 100) return@LaunchedEffect
         if (paged != null) delay(150)
-        val st = PageStyle(key.w, key.h, key.px, key.lh, tf, key.color, key.justify)
+        val st = PageStyle(key.w, key.h, key.px, key.lh, tf, key.color, key.justify, imageLoader)
         val pb = withContext(Dispatchers.Default) { Paginator.build(chs, st) }
         val a = anchor ?: pb.anchorForFraction(book.progress)
         paged = pb
@@ -159,6 +183,21 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
     var everEnded by remember { mutableStateOf(book.finished) }
     var saveJob by remember { mutableStateOf<Job?>(null) }
     var footerTick by remember { mutableIntStateOf(0) }
+    var bhud by remember { mutableStateOf<String?>(null) }
+    val curlX0 = remember { mutableFloatStateOf(0f) }
+    val curlY0 = remember { mutableFloatStateOf(0f) }
+    val curlY = remember { mutableFloatStateOf(0f) }
+    var sel by remember { mutableStateOf<SelMenu?>(null) }
+
+    fun adjustBrightness(delta: Float) {
+        var l = if (prefs.dim > 0f) -prefs.dim
+        else if (prefs.brightness < 0f) runCatching { android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f)
+        else prefs.brightness
+        l = (l + delta).coerceIn(-0.85f, 1f)
+        if (l >= 0.02f) { prefs.brightness = l; prefs.dim = 0f } else { prefs.brightness = 0.01f; prefs.dim = (0.02f - l).coerceAtMost(0.85f) }
+        act.applyWindowPrefs()
+        bhud = if (prefs.dim > 0f) "Dimmed ${(prefs.dim / 0.85f * 100).toInt()}%" else "Brightness ${(prefs.brightness * 100).toInt()}%"
+    }
 
     fun progressNow(): Float {
         val pb = paged ?: return book.progress
@@ -199,6 +238,7 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
             return
         }
         if (prefs.pageAnim == "none") { commit(dir); return }
+        curlX0.floatValue = size.width * 0.97f; curlY0.floatValue = size.height * 0.9f; curlY.floatValue = size.height * 0.86f
         turning = true
         scope.launch {
             animate(pv.floatValue, dir.toFloat(), animationSpec = tween(prefs.pageAnimMs, easing = FastOutSlowInEasing)) { v, _ -> pv.floatValue = v }
@@ -276,7 +316,7 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
         ui = false
         hl = Highlight(ch, ss, se, s, e)
         act.touch()
-        lookup.lookup(word, sentence, rect)
+        if (prefs.holdAction == "menu") sel = SelMenu(word, sentence, rect, false, ch, ss, se, s, e) else lookup.lookup(word, sentence, rect)
     }
 
     // ---------- 5. drawing helpers ----------
@@ -301,6 +341,8 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
     Box(
         Modifier.fillMaxSize().background(theme.bg).onSizeChanged { size = it; lookup.container = it }
             .onGloballyPositioned { lookup.containerOrigin = it.positionInWindow() }
+    ) {
+        Box(Modifier.fillMaxSize()
             .pointerInput(mPx, topPx) {
                 val slop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -328,6 +370,7 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
                         1 -> {
                             val x = down.position.x / size.width
                             when {
+                                sel != null -> { sel = null; hl = null }
                                 lookup.state != null -> { lookup.close(); hl = null }
                                 ui -> ui = false
                                 prefs.tapZones && x < 0.28f -> turn(-1)
@@ -337,26 +380,41 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
                         }
                         2 -> {
                             if (turning) return@awaitEachGesture
-                            lookup.close(); hl = null; ui = false
+                            lookup.close(); hl = null; ui = false; sel = null
                             val vt = VelocityTracker()
                             vt.addPosition(down.uptimeMillis, down.position)
                             var dx = 0f
                             var pinched = false
                             val pb = paged
+                            val curl = prefs.pageAnim == "curl"
+                            var mode = if (down.position.x < size.width * 0.11f) 0 else 1   // left edge: vertical swipe = brightness
+                            var prevY = down.position.y
+                            curlX0.floatValue = down.position.x; curlY0.floatValue = down.position.y; curlY.floatValue = down.position.y
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 if (ev.changes.count { it.pressed } >= 2) { pinched = true; break }
                                 val ch = ev.changes[0]
                                 vt.addPosition(ch.uptimeMillis, ch.position)
                                 dx = ch.position.x - down.position.x
-                                var p = (-dx / size.width).coerceIn(-1f, 1f)
+                                val dy = ch.position.y - down.position.y
+                                if (mode == 0 && (abs(dx) > slop || abs(dy) > slop)) mode = if (abs(dy) > abs(dx)) 2 else 1
+                                if (mode == 2) {
+                                    adjustBrightness(-(ch.position.y - prevY) / size.height * 1.6f); prevY = ch.position.y
+                                    ch.consume(); if (!ch.pressed) break; continue
+                                }
+                                if (mode == 0) { if (!ch.pressed) break; continue }
+                                curlY.floatValue = ch.position.y
+                                var p = if (curl && dx < 0f) (down.position.x - ch.position.x) / (down.position.x + size.width) else (-dx / size.width)
+                                p = p.coerceIn(-1f, 1f)
                                 val dir = if (p >= 0) 1 else -1
                                 if (pb == null || cur + dir !in 0 until pb.pageCount) p *= 0.15f
                                 pv.floatValue = if (prefs.pageAnim == "none") 0f else p
                                 ch.consume()
                                 if (!ch.pressed) break
                             }
-                            if (pinched) {
+                            if (mode == 2) {
+                                scope.launch { delay(900); bhud = null }
+                            } else                             if (pinched) {
                                 pv.floatValue = 0f
                                 if (prefs.pinchZoom) { pinchStart(); pinchLoop(prefs.fontSize) { hud = it } }
                             } else {
@@ -392,11 +450,12 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
                     }
                 }
             }
-    ) {
-        if (paged != null) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawIntoCanvas { cv ->
-                    PageFx.draw(cv.nativeCanvas, size.width.toInt(), size.height.toInt(), pv.floatValue, cur, paged!!.pageCount, prefs.pageAnim, dens, backTint, drawPage)
+        ) {
+            if (paged != null) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawIntoCanvas { cv ->
+                        PageFx.draw(cv.nativeCanvas, size.width.toInt(), size.height.toInt(), pv.floatValue, cur, paged!!.pageCount, prefs.pageAnim, dens, backTint, curlX0.floatValue, curlY0.floatValue, curlY.floatValue, drawPage)
+                    }
                 }
             }
         }
@@ -463,7 +522,28 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
             }
         }
 
+        bhud?.let { t ->
+            Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(18.dp), color = cs.inverseSurface.copy(alpha = 0.92f)) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Brightness6, null, tint = cs.inverseOnSurface)
+                    Text("  $t", color = cs.inverseOnSurface, fontSize = 14.sp)
+                }
+            }
+        }
+
         LookupPanel(lookup, size, theme.bg, theme.fg, Modifier.align(Alignment.TopStart))
+
+        sel?.let { m ->
+            SelectionBar(
+                m, size,
+                onToggle = {
+                    val n = m.copy(sentenceMode = !m.sentenceMode)
+                    sel = n
+                    hl = if (n.sentenceMode) Highlight(m.ch, m.ss, m.se, m.ss, m.se) else Highlight(m.ch, m.ss, m.se, m.s, m.e)
+                },
+                onDict = { sel = null; lookup.lookup(m.word, m.sentence, m.rect) },
+            )
+        }
     }
 
     if (showToc && paged != null) {
@@ -506,5 +586,47 @@ private suspend fun AwaitPointerEventScope.pinchLoop(startSize: Int, onSize: (In
         val target = if (abs(r - 1f) < 0.06f) startSize else ((startSize * r) / 5f).toInt() * 5
         onSize(target.coerceIn(60, 300))
         ev.changes.forEach { it.consume() }
+    }
+}
+
+private data class SelMenu(val word: String, val sentence: String, val rect: Rect, val sentenceMode: Boolean, val ch: Int, val ss: Int, val se: Int, val s: Int, val e: Int)
+
+/** Floating actions shown on press-and-hold when dictionary lookup is switched off. */
+@Composable
+private fun SelectionBar(m: SelMenu, container: IntSize, onToggle: () -> Unit, onDict: () -> Unit) {
+    val ctx = LocalContext.current
+    val d = LocalDensity.current
+    val text = if (m.sentenceMode) m.sentence else m.word
+    val w = with(d) { 252.dp.roundToPx() }
+    val h = with(d) { 52.dp.roundToPx() }
+    val gap = with(d) { 14.dp.roundToPx() }
+    val x = ((m.rect.left + m.rect.right) / 2f - w / 2f).toInt().coerceIn(8, maxOf(8, container.width - w - 8))
+    val y = if (m.rect.top - h - gap > 0) (m.rect.top - h - gap).toInt() else (m.rect.bottom + gap).toInt()
+    fun safe(block: () -> Unit) { runCatching(block).onFailure { Toast.makeText(ctx, "Nothing can handle that", Toast.LENGTH_SHORT).show() } }
+    Surface(
+        Modifier.offset { IntOffset(x, y) }.absorbTouches(), shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 10.dp,
+    ) {
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tint = MaterialTheme.colorScheme.inverseOnSurface
+            IconButton(onClick = {
+                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("text", text))
+                Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+            }) { Icon(Icons.Outlined.ContentCopy, "Copy", tint = tint) }
+            IconButton(onClick = onDict) { Icon(Icons.Outlined.Translate, "Dictionary", tint = tint) }
+            IconButton(onClick = {
+                safe {
+                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, text).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }) { Icon(Icons.Outlined.Search, "Search the web", tint = tint) }
+            IconButton(onClick = {
+                safe {
+                    val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                    ctx.startActivity(android.content.Intent.createChooser(i, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }) { Icon(Icons.Outlined.Share, "Share", tint = tint) }
+            IconButton(onClick = onToggle) { Icon(Icons.Outlined.UnfoldMore, if (m.sentenceMode) "Word only" else "Whole sentence", tint = tint) }
+        }
     }
 }

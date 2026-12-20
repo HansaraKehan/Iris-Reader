@@ -41,6 +41,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,16 +123,22 @@ fun Medal(b: Badge, size: androidx.compose.ui.unit.Dp = 64.dp) {
             drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), Offset(c.x - r * 0.3f, c.y - r * 0.5f), r * 0.55f), r * 0.78f, c)
         }
         Icon(
-            if (locked) Icons.Outlined.Lock else b.icon, null,
-            tint = if (locked) Color(0xFF6E737C) else Color.White.copy(alpha = 0.97f),
+            b.icon, null,
+            tint = if (locked) Color(0xFF6E737C).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.97f),
             modifier = Modifier.size(size * 0.4f),
         )
+        if (locked) Box(
+            Modifier.align(Alignment.BottomEnd).size(size * 0.34f).background(Color(0xFF4B505A), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Lock, "Locked", tint = Color.White, modifier = Modifier.size(size * 0.2f)) }
     }
 }
 
 @Composable
 fun BadgesSection(s: Stats) {
     val all = badgesFor(s)
+    var detail by remember { mutableStateOf<Badge?>(null) }
+    detail?.let { BadgeDialog(it) { detail = null } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("Badges", Modifier.weight(1f))
@@ -132,7 +148,7 @@ fun BadgesSection(s: Stats) {
         val sorted = all.sortedWith(compareByDescending<Badge> { it.earned }.thenByDescending { it.progress })
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(sorted) { b ->
-                Column(Modifier.width(98.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(98.dp).clickable { detail = b }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Medal(b, 68.dp)
                     Text(
                         b.name, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1,
@@ -149,6 +165,30 @@ fun BadgesSection(s: Stats) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BadgeDialog(b: Badge, onDismiss: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainerHigh) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Medal(b, 150.dp)
+                Text(b.name, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(
+                    if (b.earned) "${b.tier.label}  ·  Unlocked" else "${b.tier.label}  ·  Locked",
+                    color = if (b.earned) cs.primary else cs.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                )
+                Text("To earn it", fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                Text(b.desc, fontSize = 16.sp, textAlign = TextAlign.Center)
+                if (!b.earned) {
+                    LinearProgressIndicator(progress = { b.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), trackColor = cs.surfaceContainerHighest)
+                    Text("${(b.progress.coerceIn(0f, 1f) * 100).toInt()}% there", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                }
+                TextButton(onClick = onDismiss) { Text("Close") }
             }
         }
     }

@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.pagewise.reader.Graph
+import com.pagewise.reader.data.Backup
 import com.pagewise.reader.data.Mood
 import com.pagewise.reader.dict.DictInfo
 import com.pagewise.reader.reader.ExternalDict
@@ -153,10 +154,11 @@ fun DisplayContent() {
     val ctx = LocalContext.current
     SwitchRow("Keep screen on while reading", p.keepScreenOn) { p.keepScreenOn = it }
     SwitchRow("Show page footer", p.showFooter, "Chapter, page number and progress") { p.showFooter = it }
-    SwitchRow("Use system brightness", p.brightness < 0f) { p.brightness = if (it) -1f else 0.6f }
-    if (p.brightness >= 0f) SliderRow("Brightness", p.brightness, 0.02f..1f, "${(p.brightness * 100).toInt()}%") { p.brightness = it }
+    SwitchRow("Use system brightness", p.brightness < 0f, "Swipe up or down along the left edge of a page to change it") { p.brightness = if (it) -1f else 0.6f; if (it) p.dim = 0f }
+    if (p.brightness >= 0f) SliderRow("Brightness", p.brightness, 0.01f..1f, "${(p.brightness * 100).toInt()}%") { p.brightness = it }
+    SliderRow("Extra dimming", p.dim, 0f..0.85f, if (p.dim <= 0f) "Off" else "${(p.dim / 0.85f * 100).toInt()}%") { p.dim = it; if (it > 0f && p.brightness < 0f) p.brightness = 0.01f }
     SwitchRow("PDF: show original pages", p.pdfOriginal, "Off reflows PDF text into pages that fit the screen") { p.pdfOriginal = it }
-    LaunchedEffect(p.brightness, p.keepScreenOn) { (ctx as? ReaderActivity)?.applyWindowPrefs() }
+    LaunchedEffect(p.brightness, p.dim, p.keepScreenOn) { (ctx as? ReaderActivity)?.applyWindowPrefs() }
 }
 
 /** Quick sheet inside the reader. */
@@ -211,9 +213,36 @@ fun SettingsScreen(onAddBooks: () -> Unit, onScan: () -> Unit, onChanged: () -> 
 
     val dictPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) scope.launch {
+            val before = withContext(Dispatchers.IO) { Graph.dicts.list().map { it.id }.toSet() }
             val n = runCatching { Graph.dicts.import(uris) }.getOrDefault(0)
+            val fresh = withContext(Dispatchers.IO) { Graph.dicts.list().map { it.id }.filter { it !in before } }
+            if (fresh.isNotEmpty()) {
+                // newly added dictionaries become the active ones: newest first, the previous first one moves to second
+                val old = p.dictA
+                p.dictA = fresh[0]
+                p.dictB = if (fresh.size > 1) fresh[1] else if (old.isNotBlank() && old != fresh[0]) old else p.dictB
+            }
             val msg = when { n == 0 -> "No dictionary found in those files"; n == 1 -> "Added 1 dictionary"; else -> "Added $n dictionaries" }
             Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            val found = Backup.restoreFromFolder(ctx, uri)
+            p.backupTree = uri.toString()
+            Backup.autoSave(ctx)
+            Toast.makeText(ctx, if (found) "Found a backup there and restored it. Restart the app to apply settings." else "Hidden backup file created", Toast.LENGTH_LONG).show()
+        }
+    }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) scope.launch { Toast.makeText(ctx, if (Backup.export(ctx, uri)) "Backup saved" else "Could not save", Toast.LENGTH_SHORT).show() }
+    }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            val ok = Backup.restore(ctx, uri)
+            Toast.makeText(ctx, if (ok) "Restored. Re-add your books to get their progress back, and restart the app for settings." else "That is not an Iris Reader backup", Toast.LENGTH_LONG).show()
+            onChanged()
         }
     }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -234,7 +263,7 @@ fun SettingsScreen(onAddBooks: () -> Unit, onScan: () -> Unit, onChanged: () -> 
         val title = when (page) {
             "appearance" -> "Appearance"; "reading" -> "Text and pages"; "turning" -> "Page turning"; "display" -> "Screen"
             "dict" -> "Dictionaries"; "lookup" -> "Word lookup"; "popup" -> "Meaning window"; "stats" -> "Goals and pet"
-            "words" -> "Words, widget and notifications"; "library" -> "Library"; "about" -> "About"; else -> "Settings"
+            "words" -> "Words, widget and notifications"; "backup" -> "Backup and restore"; "library" -> "Library"; "about" -> "About"; else -> "Settings"
         }
         Row(Modifier.fillMaxWidth().padding(start = if (page == "") 20.dp else 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (page != "") IconButton(onClick = { page = "" }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
@@ -262,6 +291,7 @@ fun SettingsScreen(onAddBooks: () -> Unit, onScan: () -> Unit, onChanged: () -> 
                     }
                     Group("Library") {
                         HubRow(Icons.Outlined.LibraryBooks, "Library", "Add books, scan a folder") { page = "library" }
+                        HubRow(Icons.Outlined.Upload, "Backup and restore", if (p.backupTree.isNotBlank()) "Hidden backup file is on" else "Keep streaks, badges and stats safe") { page = "backup" }
                         HubRow(Icons.Outlined.Info, "About", "Iris Reader") { page = "about" }
                     }
                 }
@@ -309,9 +339,22 @@ fun SettingsScreen(onAddBooks: () -> Unit, onScan: () -> Unit, onChanged: () -> 
                     ChoiceRow("First dictionary", dictOpts, p.dictA) { p.dictA = it }
                     ChoiceRow("Second dictionary (shown together with the first)", dictOpts, p.dictB) { p.dictB = it }
                 }
+                "backup" -> {
+                    Note("Your reading time, streaks, badges, saved words and book progress are kept in a small backup. Books themselves are not included: add the same book files again and their progress comes back.")
+                    SwitchRow("Google Drive backup", true, "Android backs this app's data up to your Google account automatically (needs Backup turned on in phone settings) and restores it after reinstalling") {}
+                    HubRow(Icons.Outlined.FolderOpen, "Hidden backup file", if (p.backupTree.isBlank()) "Choose a folder; a hidden file is kept up to date there" else "On. Tap to change the folder") { treePicker.launch(null) }
+                    if (p.backupTree.isNotBlank()) {
+                        if (p.backupTime > 0) Note("Last saved " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(p.backupTime)))
+                        HubRow(Icons.Outlined.Check, "Save now", "Update the hidden file") { scope.launch { Backup.autoSave(ctx); Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show() } }
+                        HubRow(Icons.Outlined.Delete, "Turn off hidden backup", "The file stays in the folder") { p.backupTree = "" }
+                    }
+                    HubRow(Icons.Outlined.Upload, "Export to a file", "Save anywhere, including Google Drive") { exportPicker.launch("iris-reader-backup.json") }
+                    HubRow(Icons.Outlined.FolderOpen, "Import from a file", "Restore a saved backup") { importPicker.launch(arrayOf("application/json", "*/*")) }
+                }
                 "lookup" -> {
                     Note("What happens when you press and hold a word.")
-                    ChoiceRow(null, listOf("builtin" to "Built-in dictionary", "external" to "Other dictionary app"), p.lookupMode) { p.lookupMode = it }
+                    SwitchRow("Dictionary lookup on press and hold", p.holdAction == "dictionary", if (p.holdAction == "dictionary") "Opens the meaning straight away, no menu" else "Off: a menu with copy, share, web search and dictionary appears instead") { p.holdAction = if (it) "dictionary" else "menu" }
+                    ChoiceRow("Dictionary", listOf("builtin" to "Built-in dictionary", "external" to "Other dictionary app"), p.lookupMode) { p.lookupMode = it }
                     if (p.lookupMode == "external") {
                         val appOpts = listOf("" to "None") + apps.map { it.pkg to it.label.take(24) }
                         if (apps.isEmpty()) Note("No compatible dictionary apps found (ColorDict-style or text-processing apps).")

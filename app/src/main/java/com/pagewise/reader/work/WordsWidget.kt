@@ -63,7 +63,13 @@ class WordsWidget : AppWidgetProvider() {
             val pi = openApp(ctx)
             rv.setOnClickPendingIntent(R.id.widget_root, pi)
             rv.setOnClickPendingIntent(R.id.widget_empty, pi)
-            rv.setPendingIntentTemplate(R.id.widget_list, pi)
+            rv.setPendingIntentTemplate(
+                R.id.widget_list,
+                PendingIntent.getActivity(
+                    ctx, 1, Intent(ctx, com.pagewise.reader.ui.WordDetailActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or (if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
+                ),
+            )
             mgr.updateAppWidget(id, rv)
         }
 
@@ -95,9 +101,9 @@ class WordsWidgetService : RemoteViewsService() {
                 setTextViewText(R.id.w_word, w.word + times)
                 setTextColor(R.id.w_word, com.pagewise.reader.ui.accentArgb(night))
                 setTextViewTextSize(R.id.w_word, android.util.TypedValue.COMPLEX_UNIT_SP, fs + 2f)
-                setTextViewText(R.id.w_meaning, TextClean.oneLine(w.meaning, 220).ifBlank { "No meaning saved" })
+                setTextViewText(R.id.w_meaning, TextClean.brief(w.meaning, w.word, 220).ifBlank { "No meaning saved" })
                 setTextViewTextSize(R.id.w_meaning, android.util.TypedValue.COMPLEX_UNIT_SP, fs)
-                val fill = Intent().putExtra("tab", "words")
+                val fill = Intent().putExtra("word", w.word)
                 setOnClickFillInIntent(R.id.w_word, fill)
                 setOnClickFillInIntent(R.id.w_meaning, fill)
             }

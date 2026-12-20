@@ -72,7 +72,7 @@ object TextClean {
      * Dictionary entry to the text we store and show in Words, the widget and notifications.
      * Drops the repeated headword line and caps the length at a line boundary where possible.
      */
-    fun meaning(html: String, headword: String = "", max: Int = 700): String {
+    fun meaning(html: String, headword: String = "", max: Int = 2400): String {
         val lines = htmlToText(html).split('\n').toMutableList()
         val hw = headword.trim().lowercase()
         if (hw.isNotEmpty()) {
@@ -97,5 +97,84 @@ object TextClean {
     fun oneLine(text: String, max: Int = 160): String {
         val j = meaning(text, max = max * 2).lines().joinToString("  ·  ")
         return if (j.length <= max) j else j.take(max).trimEnd() + "…"
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Structured entry: headword, pronunciations, part of speech, numbered senses and examples
+    // ------------------------------------------------------------------------------------------
+
+    class Sense(val text: String, val examples: List<String>)
+    class Group(val pos: String, val senses: List<Sense>)
+    class Entry(val headword: String, val phonetics: List<String>, val groups: List<Group>, val notes: List<String>) {
+        val isEmpty get() = groups.isEmpty() && notes.isEmpty()
+        val senseCount get() = groups.sumOf { it.senses.size }
+    }
+
+    private val cefrLine = Regex("(?i)^(oxford\\s*)?\\d{0,5}\\s*(cefr\\s*)?[abc][12]$|^\\d{3,5}$|^(oxford\\s*)?\\d{3,5}\\s*(cefr\\s*)?[abc][12]\\s*$")
+    private val capsLabel = Regex("^[A-Z][A-Z &/'-]{4,}$")
+    private val phon = Regex("/[^/\\n]{2,40}/")
+    private val posLine = Regex("(?i)^(noun|verb|adjective|adverb|preposition|conjunction|pronoun|exclamation|interjection|determiner|modal verb|auxiliary verb|phrasal verb|prefix|suffix|abbreviation|number|n|v|adj|adv|prep|conj|pron|exclam|det)\\.?(\\s*[\\[(].{0,40}[\\])])*(\\s*(,|/|and)\\s*(noun|verb|adjective|adverb|n|v|adj|adv)\\.?)*\\s*$")
+    private val numbered = Regex("^(\\d{1,2})[.)]?\\s+(.+)$")
+    private val noteStart = Regex("(?i)^(compare|see also|see|synonym|opposite|note|idioms?|idm|phr v|origin|word family)\\b.*")
+    private val bullet = Regex("^[•\\-–*▪]\\s*")
+
+    private fun posName(s: String): String {
+        val l = s.lowercase().trimEnd('.')
+        return when (l.substringBefore(' ').substringBefore('[').substringBefore('(').trim()) {
+            "n" -> "noun"; "v" -> "verb"; "adj" -> "adjective"; "adv" -> "adverb"; "prep" -> "preposition"
+            "conj" -> "conjunction"; "pron" -> "pronoun"; "exclam" -> "exclamation"; "det" -> "determiner"
+            else -> s.trim().trimEnd('.')
+        }
+    }
+
+    fun parse(text: String, headword: String = ""): Entry {
+        val hw = headword.trim().lowercase()
+        val lines = meaning(text, headword, 100_000).split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val phonetics = ArrayList<String>()
+        val notes = ArrayList<String>()
+        val groups = ArrayList<Group>()
+        var pos = ""
+        var senses = ArrayList<Sense>()
+        var curText: String? = null
+        var curEx = ArrayList<String>()
+        fun flushSense() { curText?.let { senses.add(Sense(it, curEx.toList())) }; curText = null; curEx = ArrayList() }
+        fun flushGroup() { flushSense(); if (senses.isNotEmpty()) groups.add(Group(pos, senses.toList())); senses = ArrayList() }
+
+        for (raw in lines) {
+            var l = raw
+            val plain = l.replace("·", "").replace("•", "").trim().lowercase()
+            if (hw.isNotEmpty() && (plain == hw || plain.replace(" ", "") == hw.replace(" ", ""))) continue    // ward·robe
+            if (cefrLine.matches(l) || capsLabel.matches(l)) continue
+            if (l.length <= 3 && !l.any { it.isLetter() }) continue
+            val ph = phon.findAll(l).map { it.value }.toList()
+            if (ph.isNotEmpty() && l.length < 90 && senses.isEmpty() && curText == null) {
+                val label = Regex("(?i)\\b(BrE|NAmE|UK|US|AmE)\\b").findAll(l).map { it.value }.toList()
+                ph.forEachIndexed { i, p -> phonetics.add(((label.getOrNull(i)?.let { "$it " }) ?: "") + p) }
+                continue
+            }
+            if (posLine.matches(l)) { flushGroup(); pos = posName(l); continue }
+            if (noteStart.matches(l)) { flushSense(); notes.add(l); continue }
+            val isBullet = bullet.containsMatchIn(l)
+            l = bullet.replace(l, "")
+            val m = numbered.matchEntire(l)
+            when {
+                m != null && !isBullet -> { flushSense(); curText = m.groupValues[2] }
+                isBullet && curText != null -> curEx.add(l)
+                curText == null -> curText = l
+                else -> curEx.add(l)       // plain line after a definition is usually its example sentence
+            }
+        }
+        flushGroup()
+        return Entry(headword, phonetics.distinct(), groups, notes)
+    }
+
+    /** "noun · a large cupboard for clothes; the clothes a person owns" for widget and notifications. */
+    fun brief(text: String, headword: String = "", max: Int = 160): String {
+        val e = parse(text, headword)
+        if (e.isEmpty) return oneLine(text, max)
+        val g = e.groups.firstOrNull() ?: return oneLine(text, max)
+        val body = g.senses.take(2).joinToString("; ") { it.text.trimEnd('.', ';') }
+        val s = (if (g.pos.isNotBlank()) g.pos.take(4).trimEnd('.') + ". " else "") + body
+        return if (s.length <= max) s else s.take(max).trimEnd() + "…"
     }
 }
