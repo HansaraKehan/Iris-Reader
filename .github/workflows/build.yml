@@ -135,15 +135,6 @@ jobs:
             echo "Using keystore from secrets"
           fi
 
-      # Best effort: pull page textures from the Librera repo (GPL-3.0) into assets. Never fails the build.
-      - name: Fetch Librera textures
-        if: steps.zip.outputs.build == 'true'
-        working-directory: ${{ steps.root.outputs.dir }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/fetch_librera_textures.sh
-
       - uses: actions/setup-java@v4
         if: steps.zip.outputs.build == 'true'
         with:
@@ -182,8 +173,23 @@ jobs:
           name: Iris-Reader-apk
           path: ${{ steps.apk.outputs.path }}
 
-      - name: Publish release on tag
-        if: steps.zip.outputs.build == 'true' && github.ref_type == 'tag'
+      # Every build is published as a GitHub Release (Releases page, right side of the repo) with the APK attached.
+      # On a v* tag the release uses that tag; otherwise it is called v<version>-<build number>.
+      - name: Work out release tag
+        if: steps.zip.outputs.build == 'true'
+        id: rel
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; else TAG="v${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        if: steps.zip.outputs.build == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          target_commitish: ${{ steps.rel.outputs.sha }}
+          name: Iris Reader ${{ steps.ver.outputs.name }} (build ${{ steps.ver.outputs.code }})
+          body: "Iris Reader ${{ steps.ver.outputs.name }}, build ${{ steps.ver.outputs.code }}. Download the APK below and install it over the previous version."
+          make_latest: true
           files: ${{ steps.apk.outputs.path }}
