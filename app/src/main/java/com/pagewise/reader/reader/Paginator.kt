@@ -24,7 +24,13 @@ class PageStyle(
 )
 
 /** A chapter laid out once at the page width; pages are just line ranges of it. */
-class ChapterLayout(val chapter: TextChapter, val text: CharSequence, val layout: StaticLayout, val pageStart: IntArray) {
+class ChapterLayout(
+    val chapter: TextChapter,
+    val text: CharSequence,
+    val layout: StaticLayout,
+    val pageStart: IntArray,
+    val justify: Boolean = false,
+) {
     val pages get() = pageStart.size
     fun endLine(p: Int) = if (p + 1 < pageStart.size) pageStart[p + 1] else layout.lineCount
     fun startOffset(p: Int) = layout.getLineStart(pageStart[p])
@@ -34,6 +40,85 @@ class ChapterLayout(val chapter: TextChapter, val text: CharSequence, val layout
         var p = 0
         for (i in pageStart.indices) if (pageStart[i] <= line) p = i
         return p
+    }
+
+    private class JustInfo(val firstVis: Int, val visEnd: Int, val spaceCount: Int, val extra: Float, val targetRight: Float)
+
+    /**
+     * When StaticLayout uses JUSTIFICATION_MODE_INTER_WORD, some Android builds expand word
+     * spaces during draw() while getPrimaryHorizontal()/getLineRight()/getOffsetForHorizontal()
+     * and getSelectionPath() still report unjustified coordinates. Compare getLineRight() to
+     * getParagraphRight() so we only compensate when the platform didn't already apply it.
+     */
+    private fun lineJustification(line: Int): JustInfo? {
+        if (!justify || Build.VERSION.SDK_INT < 26) return null
+        if (line < 0 || line >= layout.lineCount - 1) return null
+        val lEnd = layout.getLineEnd(line)
+        if (lEnd <= 0 || lEnd >= text.length || text[lEnd - 1] == '\n') return null
+        if (layout.getParagraphAlignment(line) != Layout.Alignment.ALIGN_NORMAL) return null
+        val lStart = layout.getLineStart(line)
+        val visEnd = layout.getLineVisibleEnd(line)
+        var firstVis = lStart
+        while (firstVis < visEnd && text[firstVis] == ' ') firstVis++
+        if (visEnd <= firstVis) return null
+        var spaces = 0
+        for (i in firstVis until visEnd) if (text[i] == ' ') spaces++
+        if (spaces == 0) return null
+        val targetRight = layout.getParagraphRight(line).toFloat()
+        val unjEnd = if (visEnd < lEnd) layout.getPrimaryHorizontal(visEnd) else layout.getLineRight(line)
+        val extra = targetRight - unjEnd
+        if (extra <= 0.5f) return null
+        return JustInfo(firstVis, visEnd, spaces, extra, targetRight)
+    }
+
+    private fun visualX(off: Int, info: JustInfo): Float {
+        val c = off.coerceIn(info.firstVis, info.visEnd)
+        if (c >= info.visEnd) return info.targetRight
+        var spaces = 0
+        for (i in info.firstVis until c) if (text[i] == ' ') spaces++
+        return layout.getPrimaryHorizontal(c) + info.extra * spaces / info.spaceCount
+    }
+
+    fun offsetForHorizontal(line: Int, x: Float): Int {
+        val info = lineJustification(line) ?: return layout.getOffsetForHorizontal(line, x)
+        var spaces = 0
+        if (x <= layout.getPrimaryHorizontal(info.firstVis)) return info.firstVis
+        for (i in info.firstVis until info.visEnd) {
+            val isSpace = text[i] == ' '
+            val nextSpaces = if (isSpace) spaces + 1 else spaces
+            val nextX = if (i + 1 >= info.visEnd) info.targetRight
+            else layout.getPrimaryHorizontal(i + 1) + info.extra * nextSpaces / info.spaceCount
+            if (x < nextX) return i
+            spaces = nextSpaces
+        }
+        return (info.visEnd - 1).coerceAtLeast(info.firstVis)
+    }
+
+    fun fillSelectionPath(start: Int, end: Int, path: Path) {
+        path.rewind()
+        val s = start.coerceIn(0, text.length)
+        val e = end.coerceIn(0, text.length)
+        if (e <= s) return
+        if (!justify || Build.VERSION.SDK_INT < 26) {
+            layout.getSelectionPath(s, e, path)
+            return
+        }
+        val firstLine = layout.getLineForOffset(s)
+        val lastLine = layout.getLineForOffset((e - 1).coerceAtLeast(s))
+        for (line in firstLine..lastLine) {
+            val visEnd = layout.getLineVisibleEnd(line)
+            val lStart = maxOf(s, layout.getLineStart(line))
+            val lEnd = minOf(e, visEnd)
+            if (lEnd <= lStart) continue
+            val info = lineJustification(line)
+            val top = layout.getLineTop(line).toFloat()
+            val bot = layout.getLineBottom(line).toFloat()
+            val x0 = if (info != null) visualX(lStart, info) else layout.getPrimaryHorizontal(lStart)
+            val x1 = if (info != null) visualX(lEnd, info)
+                else if (lEnd >= visEnd) layout.getLineRight(line)
+                else layout.getPrimaryHorizontal(lEnd)
+            path.addRect(minOf(x0, x1), top, maxOf(x0, x1), bot, Path.Direction.CW)
+        }
     }
 }
 
@@ -135,7 +220,7 @@ object Paginator {
                 startLine = i; top = layout.getLineTop(i); starts += i
             }
         }
-        return ChapterLayout(ch, sb, layout, starts.toIntArray())
+        return ChapterLayout(ch, sb, layout, starts.toIntArray(), st.justify)
     }
 }
 
@@ -152,8 +237,8 @@ fun drawPageText(c: Canvas, cl: ChapterLayout, p: Int, width: Int, sentenceFill:
     c.clipRect(0f, 0f, width.toFloat(), (bottom - top).toFloat())
     c.translate(0f, -top.toFloat())
     if (hl != null && sentenceFill != null && wordFill != null) {
-        scratch.rewind(); layout.getSelectionPath(hl.sStart, hl.sEnd, scratch); c.drawPath(scratch, sentenceFill)
-        scratch.rewind(); layout.getSelectionPath(hl.wStart, hl.wEnd, scratch); c.drawPath(scratch, wordFill)
+        cl.fillSelectionPath(hl.sStart, hl.sEnd, scratch); c.drawPath(scratch, sentenceFill)
+        cl.fillSelectionPath(hl.wStart, hl.wEnd, scratch); c.drawPath(scratch, wordFill)
     }
     layout.draw(c)
     c.restore()

@@ -82,3 +82,8 @@ Not supported: MDict v3, encrypted MDX.
 - Page turning now bends the page around a roll like Liseur's reader; the fold leans towards the corner you hold.
 - PDF reflow: headings keep their big/bold look, running headers and page numbers are dropped, and pictures (including the cover) are carried over.
 - Badges redrawn as metal medals (bronze, silver, gold, platinum) in three shapes.
+
+## Licence
+Iris Reader is free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0). You may use, copy, change and share it, but not sell it or use it to make money without permission. See the LICENSE file in the repository.
+
+Third-party code and credits are listed in NOTICE.md.

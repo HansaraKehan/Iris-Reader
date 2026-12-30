@@ -281,7 +281,7 @@ fun TextReader(act: ReaderActivity, book: Book, onOriginal: (() -> Unit)? = null
         val lx = pos.x - mPx; val ly = pos.y - topPx
         if (lx < -24 * dens || lx > pb.style.widthPx + 24 * dens || ly < 0 || ly + top > layout.getLineBottom(end - 1)) return
         val line = layout.getLineForVertical((ly + top).toInt()).coerceIn(start, end - 1)
-        val off = layout.getOffsetForHorizontal(line, lx.coerceIn(0f, pb.style.widthPx.toFloat()))
+        val off = cl.offsetForHorizontal(line, lx.coerceIn(0f, pb.style.widthPx.toFloat()))
         val text = cl.text
         val len = text.length
         fun isW(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '’' || c == '-'
